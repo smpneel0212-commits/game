@@ -73,6 +73,18 @@
       this.aiTimer = 0;
       this.abilityCooldowns = { 0: {}, 1: {} };
       this.activeBuffs = { 0: {}, 1: {} };
+      this.heroInput = {
+        0: { dx: 0, dy: 0, sprint: false },
+        1: { dx: 0, dy: 0, sprint: false }
+      };
+      this.heroSkills = {
+        0: { slash: 0, pistol: 0, barrage: 0, charge: 0, rally: 0 },
+        1: { slash: 0, pistol: 0, barrage: 0, charge: 0, rally: 0 }
+      };
+      this.slashArcs = [];
+      this.targetMarkers = [];
+      this.heroKills = 0;
+      this.enemyCommanderDefeated = false;
 
       this._spawnArmies(config.playerRoster, config.enemyRoster);
       this.logEvent(`Battle joined at ${this.map.name} (${this.weather.toUpperCase()}).`);
@@ -112,9 +124,13 @@
         const y = rect.y + ySpacing * (idx + 0.8);
 
         const vet = NG.campaign ? NG.campaign.getVeterancyRank(entry.xp || 0) : { mult: 1, label: 'Recruits', badge: '' };
+        const heroStats = (team === 0 && def.category === 'commander' && mods.heroStats) ? mods.heroStats : null;
         const hpScale = (entry.healthPct || 1.0) * (fBonus.hpMult || 1) * (def.category === 'cavalry' ? (mods.cavalryHpMult || 1) : 1) * vet.mult;
-        const maxHp = Math.round(def.hp * (def.manpower / 100 || 1) * 1.15);
-        const currentHp = Math.max(Math.round(maxHp * 0.45), Math.round(maxHp * hpScale));
+        let maxHp = Math.round(def.hp * (def.manpower / 100 || 1) * 1.15);
+        if (def.category === 'commander') {
+          maxHp = Math.round(240 + (heroStats ? heroStats.martial * 18 + heroStats.willpower * 10 : 65));
+        }
+        const currentHp = def.category === 'commander' ? maxHp : Math.max(Math.round(maxHp * 0.45), Math.round(maxHp * hpScale));
         const maxManpower = Math.round(def.manpower * (fBonus.manpowerMult || 1));
 
         const baseMorale = clamp(
@@ -165,6 +181,10 @@
           inCover: false,
           elevation: 0,
           aiReactTimer: 0,
+          isHero: def.category === 'commander',
+          heroWoundedTimer: 0,
+          mounted: def.category === 'commander' ? (team === 0 && this.chapter ? !!this.chapter.mounted : true) : def.category === 'cavalry',
+          uniformStyle: (team === 0 && this.chapter?.uniformStyle) || 'emperor',
           def
         };
 
@@ -320,7 +340,228 @@
         return this.triggerMarshalAbility(team, cmd.marshalId || 'napoleon', cmd.sourceUnitId);
       }
 
+      if (cmd.type === 'hero_move') {
+        this.heroInput[team] = {
+          dx: clamp(cmd.dx || 0, -1, 1),
+          dy: clamp(cmd.dy || 0, -1, 1),
+          sprint: !!cmd.sprint
+        };
+        const hero = this.getHero(team);
+        if (hero && (cmd.dx || cmd.dy)) {
+          hero.targetX = null;
+          hero.targetY = null;
+          hero.targetUnitId = null;
+        }
+        return true;
+      }
+
+      if (cmd.type === 'hero_slash') {
+        return this.performHeroSlash(team, cmd.angle);
+      }
+
+      if (cmd.type === 'hero_pistol') {
+        return this.performHeroPistol(team, cmd.x, cmd.y);
+      }
+
+      if (cmd.type === 'hero_barrage') {
+        return this.performHeroBarrage(team, cmd.x, cmd.y);
+      }
+
+      if (cmd.type === 'hero_charge') {
+        return this.performHeroChargeOrder(team);
+      }
+
+      if (cmd.type === 'hero_rally') {
+        return this.performHeroRally(team);
+      }
+
+      if (cmd.type === 'hero_square') {
+        return this.performHeroToggleSquare(team);
+      }
+
       return false;
+    }
+
+    getHero(team) {
+      return this.units.find((u) => u.team === team && u.category === 'commander') || null;
+    }
+
+    performHeroSlash(team, aimAngle) {
+      const hero = this.getHero(team);
+      if (!hero || hero.state === 'destroyed' || hero.heroWoundedTimer > 0) return false;
+      const sk = this.heroSkills[team];
+      if (sk.slash > 0) return false;
+      sk.slash = 0.6;
+
+      const ang = typeof aimAngle === 'number' ? aimAngle : hero.facing;
+      hero.facing = ang;
+      const stats = (team === 0 && this.modifiers.heroStats) || { martial: 5 };
+      const dmg = Math.round(38 + stats.martial * 6);
+
+      this.slashArcs.push({ x: hero.x, y: hero.y, angle: ang, life: 0.24, maxLife: 0.24, team });
+      if (NG.sound && NG.sound.playSaberSlash) NG.sound.playSaberSlash();
+
+      let hits = 0;
+      for (const e of this.units) {
+        if (e.team === team || e.state === 'destroyed') continue;
+        const d = dist(hero.x, hero.y, e.x, e.y);
+        if (d <= 92) {
+          const diff = Math.abs(angleDiff(ang, Math.atan2(e.y - hero.y, e.x - hero.x)));
+          if (diff <= 1.25 || d <= 40) {
+            this._applyDamage(e, dmg, 10, hero, e.isHero ? 'HERO DUEL!' : 'SABER STRIKE!');
+            this._spawnSparks(e.x, e.y, '#ffd866', 6);
+            hits++;
+            if (hits >= 4) break;
+          }
+        }
+      }
+      return true;
+    }
+
+    performHeroPistol(team, tx, ty) {
+      const hero = this.getHero(team);
+      if (!hero || hero.state === 'destroyed' || hero.heroWoundedTimer > 0) return false;
+      const sk = this.heroSkills[team];
+      if (sk.pistol > 0) return false;
+      sk.pistol = 2.1;
+
+      const ang = Math.atan2(ty - hero.y, tx - hero.x);
+      hero.facing = ang;
+      const stats = (team === 0 && this.modifiers.heroStats) || { martial: 5, tactics: 5 };
+      const dmg = Math.round(52 + stats.tactics * 4 + stats.martial * 3);
+
+      this.projectiles.push({
+        type: 'pistol',
+        team,
+        sourceId: hero.id,
+        x: hero.x + Math.cos(ang) * 16,
+        y: hero.y + Math.sin(ang) * 16,
+        vx: Math.cos(ang) * 720,
+        vy: Math.sin(ang) * 720,
+        life: 0.45,
+        dmg,
+        bounced: false
+      });
+
+      this.particles.push({
+        type: 'smoke',
+        x: hero.x + Math.cos(ang) * 18,
+        y: hero.y + Math.sin(ang) * 18,
+        vx: Math.cos(ang) * 30,
+        vy: Math.sin(ang) * 30,
+        r: 7,
+        life: 0.9,
+        maxLife: 0.9,
+        color: 'rgba(240, 238, 230, 0.8)'
+      });
+      if (NG.sound && NG.sound.playPistol) NG.sound.playPistol();
+      return true;
+    }
+
+    performHeroBarrage(team, tx, ty) {
+      const hero = this.getHero(team);
+      if (!hero || hero.state === 'destroyed' || hero.heroWoundedTimer > 0) return false;
+      const sk = this.heroSkills[team];
+      if (sk.barrage > 0) return false;
+      sk.barrage = 13;
+
+      const stats = (team === 0 && this.modifiers.heroStats) || { tactics: 5 };
+      const dmg = Math.round((56 + stats.tactics * 5) * (team === 0 ? (this.modifiers.artilleryDamageMult || 1) : 1));
+      const guns = this.units.filter((u) => u.team === team && u.category === 'artillery' && u.state !== 'destroyed');
+      const originX = guns.length ? guns[0].x : hero.x;
+      const originY = guns.length ? guns[0].y : hero.y;
+
+      this.targetMarkers.push({ x: tx, y: ty, life: 1.6, maxLife: 1.6, color: '#ffae42' });
+      this.addFloatingText(hero.x, hero.y - 34, 'FIRE THE BATTERY!', '#ffb84d');
+      if (NG.sound) NG.sound.playCannon(false);
+
+      for (let i = -1; i <= 1; i++) {
+        const sx = tx + i * 26;
+        const sy = ty + (i === 0 ? -18 : 16);
+        const ang = Math.atan2(sy - originY, sx - originX);
+        const d = dist(originX, originY, sx, sy);
+        const speed = 520;
+        this.projectiles.push({
+          type: 'roundshot',
+          team,
+          sourceId: hero.id,
+          x: originX,
+          y: originY,
+          vx: Math.cos(ang) * speed,
+          vy: Math.sin(ang) * speed,
+          life: Math.max(0.35, d / speed + 0.12),
+          dmg,
+          bounced: false
+        });
+      }
+      return true;
+    }
+
+    performHeroChargeOrder(team) {
+      const hero = this.getHero(team);
+      if (!hero || hero.state === 'destroyed' || hero.heroWoundedTimer > 0) return false;
+      const sk = this.heroSkills[team];
+      if (sk.charge > 0) return false;
+      sk.charge = 15;
+
+      this.activeBuffs[team].ney = Math.max(this.activeBuffs[team].ney || 0, 8);
+      const radius = 340 * (team === 0 ? (this.modifiers.auraMult || 1) : 1);
+      const pushDist = 230;
+      let count = 0;
+      this.units.forEach((u) => {
+        if (u.team !== team || u.id === hero.id || u.state === 'destroyed' || u.category === 'artillery') return;
+        if (dist(u.x, u.y, hero.x, hero.y) <= radius) {
+          if (u.state === 'routing') u.state = 'idle';
+          u.morale = Math.min(100, u.morale + 10);
+          u.targetUnitId = null;
+          u.targetX = clamp(u.x + Math.cos(hero.facing) * pushDist, 60, this.map.width - 60);
+          u.targetY = clamp(u.y + Math.sin(hero.facing) * pushDist, 60, this.map.height - 60);
+          if (u.category === 'infantry' && u.allowedFormations.includes('column')) u.formation = 'column';
+          count++;
+        }
+      });
+      this.addFloatingText(hero.x, hero.y - 36, 'EN AVANT! FOLLOW YOUR EMPEROR!', '#ffd866');
+      if (NG.sound) NG.sound.playBugleCharge();
+      this.logEvent(`${hero.name} leads ${count} regiments forward in person!`);
+      return true;
+    }
+
+    performHeroRally(team) {
+      const hero = this.getHero(team);
+      if (!hero || hero.state === 'destroyed') return false;
+      const sk = this.heroSkills[team];
+      if (sk.rally > 0) return false;
+      sk.rally = 22;
+
+      const stats = (team === 0 && this.modifiers.heroStats) || { charisma: 4, willpower: 4 };
+      hero.hp = Math.min(hero.maxHp, hero.hp + 45 + stats.willpower * 5);
+      hero.stamina = 100;
+      hero.heroWoundedTimer = 0;
+      this.triggerMarshalAbility(team, 'napoleon', hero.id);
+      return true;
+    }
+
+    performHeroToggleSquare(team) {
+      const hero = this.getHero(team);
+      if (!hero || hero.state === 'destroyed') return false;
+      const radius = 340 * (team === 0 ? (this.modifiers.auraMult || 1) : 1);
+      const inf = this.units.filter(
+        (u) => u.team === team && u.category === 'infantry' && u.state !== 'destroyed' && u.allowedFormations.includes('square') && dist(u.x, u.y, hero.x, hero.y) <= radius
+      );
+      if (!inf.length) return false;
+      const anyNotSquare = inf.some((u) => u.formation !== 'square');
+      const targetForm = anyNotSquare ? 'square' : 'line';
+      inf.forEach((u) => {
+        u.formation = targetForm;
+        u.formationCooldown = 1.0;
+        if (targetForm === 'square') {
+          u.targetX = null;
+          u.targetY = null;
+        }
+      });
+      this.addFloatingText(hero.x, hero.y - 32, targetForm === 'square' ? 'FORMEZ LE CARRÉ!' : 'FORM BATTLE LINE!', '#8ecaff');
+      if (NG.sound) NG.sound.playFormationChange();
+      return true;
     }
 
     triggerMarshalAbility(team, marshalId, sourceUnitId) {
@@ -434,7 +675,18 @@
         Object.keys(this.activeBuffs[team]).forEach((k) => {
           if (this.activeBuffs[team][k] > 0) this.activeBuffs[team][k] = Math.max(0, this.activeBuffs[team][k] - simDt);
         });
+        Object.keys(this.heroSkills[team]).forEach((k) => {
+          if (this.heroSkills[team][k] > 0) this.heroSkills[team][k] = Math.max(0, this.heroSkills[team][k] - simDt);
+        });
       });
+      for (let i = this.slashArcs.length - 1; i >= 0; i--) {
+        this.slashArcs[i].life -= simDt;
+        if (this.slashArcs[i].life <= 0) this.slashArcs.splice(i, 1);
+      }
+      for (let i = this.targetMarkers.length - 1; i >= 0; i--) {
+        this.targetMarkers[i].life -= simDt;
+        if (this.targetMarkers[i].life <= 0) this.targetMarkers.splice(i, 1);
+      }
 
       // Scripted historical reinforcements!
       this._checkMidBattleEvent();
@@ -545,6 +797,14 @@
         if (u.formationCooldown > 0) u.formationCooldown = Math.max(0, u.formationCooldown - dt);
         if (u.reloadTimer > 0) u.reloadTimer = Math.max(0, u.reloadTimer - dt);
         if (u.meleeTimer > 0) u.meleeTimer = Math.max(0, u.meleeTimer - dt);
+        if (u.heroWoundedTimer > 0) {
+          u.heroWoundedTimer = Math.max(0, u.heroWoundedTimer - dt);
+          if (u.heroWoundedTimer === 0) {
+            u.hp = Math.round(u.maxHp * 0.45);
+            this.addFloatingText(u.x, u.y - 30, 'BACK IN THE SADDLE!', '#ffd866');
+          }
+          continue;
+        }
 
         // Environmental state
         u.elevation = this.getElevationAt(u.x, u.y);
@@ -552,6 +812,36 @@
         const struct = this.getStructureAt(u.x, u.y);
         const nearWall = this.isNearWall(u.x, u.y);
         u.inCover = inForest || !!struct || nearWall;
+
+        // Direct WASD Roleplay Hero Movement!
+        if (u.isHero) {
+          const hIn = this.heroInput[u.team];
+          if (hIn && (hIn.dx !== 0 || hIn.dy !== 0)) {
+            const len = Math.hypot(hIn.dx, hIn.dy) || 1;
+            const nx = hIn.dx / len;
+            const ny = hIn.dy / len;
+            const sprinting = hIn.sprint && u.stamina > 6;
+            const baseHeroSpd = u.mounted ? 112 : 82;
+            const spd = baseHeroSpd * (sprinting ? 1.48 : 1.0);
+            const nextX = u.x + nx * spd * dt;
+            const nextY = u.y + ny * spd * dt;
+            const riv = this.getRiverState(nextX, nextY);
+            u.facing = Math.atan2(ny, nx);
+            if (!riv.blocked) {
+              const fordMult = riv.onFord ? 0.7 : 1;
+              u.vx = nx * spd * fordMult;
+              u.vy = ny * spd * fordMult;
+              u.x = clamp(u.x + u.vx * dt, 38, this.map.width - 38);
+              u.y = clamp(u.y + u.vy * dt, 38, this.map.height - 38);
+              u.state = sprinting ? 'charging' : 'moving';
+              if (sprinting) u.stamina = Math.max(0, u.stamina - 16 * dt);
+              else u.stamina = Math.min(100, u.stamina + 8 * dt);
+            }
+            // Hero passive HP recovery out of danger + Morale floor
+            u.morale = 100;
+            continue;
+          }
+        }
 
         // Morale recovery / routing checks
         if (u.state !== 'routing') {
@@ -1004,13 +1294,33 @@
       if (attacker) {
         const lostMen = Math.max(1, Math.round((prevHp - target.hp) * 0.55));
         attacker.kills += lostMen;
+        if (attacker.isHero && attacker.team === 0) {
+          this.heroKills += lostMen;
+        }
       }
 
-      if (bannerText && Math.random() < 0.45) {
+      if (bannerText && Math.random() < 0.65) {
         this.addFloatingText(target.x, target.y - 22, bannerText, '#ffad5c');
       }
 
       if (target.hp <= 0) {
+        if (target.isHero) {
+          if (target.team === 0) {
+            target.heroWoundedTimer = 8;
+            target.hp = Math.round(target.maxHp * 0.2);
+            this.addFloatingText(target.x, target.y - 30, 'HORSE SHOT! REMOUNTING...', '#ff8a4d');
+            this.logEvent(`${target.name} is unhorsed in thick combat and scrambles up sword in hand!`);
+            return;
+          } else if (!this.enemyCommanderDefeated) {
+            this.enemyCommanderDefeated = true;
+            this.vp[0] += 18;
+            this.units.forEach((e) => {
+              if (e.team === 1 && e.state !== 'destroyed') e.morale = Math.max(8, e.morale - 20);
+            });
+            this.addFloatingText(target.x, target.y - 34, 'COMMANDER DEFEATED!', '#ffd866');
+            this.logEvent(`DUEL VICTORY: ${target.name} is driven wounded from the field!`);
+          }
+        }
         target.state = 'destroyed';
         target.manpower = 0;
         this.addFloatingText(target.x, target.y - 26, 'REGIMENT DESTROYED', '#ff4d4d');
@@ -1141,12 +1451,21 @@
         }
 
         if (u.category === 'commander') {
-          // Stay behind center of friendly infantry
+          // Rival General AI: rides near infantry, duels if Napoleon closes in!
+          const pHero = this.getHero(0);
+          if (pHero && pHero.state !== 'destroyed' && pHero.heroWoundedTimer <= 0) {
+            const dHero = dist(u.x, u.y, pHero.x, pHero.y);
+            if (dHero <= 78) {
+              this.performHeroSlash(aiTeam, Math.atan2(pHero.y - u.y, pHero.x - u.x));
+            } else if (dHero <= 220 && Math.random() < 0.45) {
+              this.performHeroPistol(aiTeam, pHero.x, pHero.y);
+            }
+          }
           const avg = myUnits.filter((m) => m.category === 'infantry');
           if (avg.length) {
-            const cx = avg.reduce((s, m) => s + m.x, 0) / avg.length + (aiTeam === 1 ? 140 : -140);
+            const cx = avg.reduce((s, m) => s + m.x, 0) / avg.length + (aiTeam === 1 ? 110 : -110);
             const cy = avg.reduce((s, m) => s + m.y, 0) / avg.length;
-            if (dist(u.x, u.y, cx, cy) > 95) {
+            if (dist(u.x, u.y, cx, cy) > 85) {
               u.targetX = clamp(cx, 80, this.map.width - 80);
               u.targetY = clamp(cy, 80, this.map.height - 80);
             }
@@ -1229,6 +1548,8 @@
         duration: Math.round(this.time),
         playerKills,
         playerLosses,
+        heroKills: this.heroKills,
+        enemyCommanderDefeated: this.enemyCommanderDefeated,
         vp: [Math.round(this.vp[0]), Math.round(this.vp[1])],
         playerUnitReports: pUnits.filter((u) => u.uid).map((u) => ({
           uid: u.uid,
@@ -1247,6 +1568,9 @@
         endReason: this.endReason,
         vp: [Math.round(this.vp[0]), Math.round(this.vp[1])],
         eventsLog: this.eventsLog.slice(0, 8),
+        slashArcs: this.slashArcs.map((a) => ({ ...a })),
+        targetMarkers: this.targetMarkers.map((m) => ({ ...m })),
+        heroSkills: this.heroSkills,
         objectives: this.objectives.map((o) => ({
           id: o.id,
           owner: o.owner,
@@ -1267,6 +1591,7 @@
           state: u.state,
           kills: u.kills,
           flashTimer: u.flashTimer > 0 ? 0.1 : 0,
+          heroWoundedTimer: u.heroWoundedTimer || 0,
           auraBuffed: u.auraBuffed,
           targetX: u.targetX,
           targetY: u.targetY,
@@ -1285,6 +1610,9 @@
       this.time = snap.t;
       this.vp = snap.vp || this.vp;
       if (snap.eventsLog) this.eventsLog = snap.eventsLog;
+      if (snap.slashArcs) this.slashArcs = snap.slashArcs;
+      if (snap.targetMarkers) this.targetMarkers = snap.targetMarkers;
+      if (snap.heroSkills) this.heroSkills = snap.heroSkills;
       if (snap.objectives) {
         snap.objectives.forEach((so) => {
           const obj = this.objectives.find((o) => o.id === so.id);

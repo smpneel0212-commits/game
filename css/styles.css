@@ -1182,3 +1182,101 @@ input[type="text"], textarea, select {
   }
   .battle-hud-bottom { height: auto; }
 }
+
+/* ==================== NAPOLEON RPG HERO HUD & SHEET ==================== */
+.hero-action-hud {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  background: rgba(10, 17, 29, 0.9);
+  border: 1px solid var(--border-gold);
+  border-radius: 10px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 390px;
+  max-width: 580px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(6px);
+  z-index: 6;
+}
+
+.hero-hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hero-hud-bars {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+}
+
+.hero-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: var(--muted);
+  flex: 1;
+}
+
+.hero-bar-wrap .progress-mini {
+  flex: 1;
+  height: 7px;
+}
+
+.hero-skills-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hero-skill-btn {
+  padding: 5px 9px;
+  font-size: 11px;
+  border-radius: 6px;
+  border: 1px solid var(--border-gold);
+  background: rgba(20, 35, 58, 0.92);
+  color: var(--gold-bright);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.hero-skill-btn:hover:not(:disabled) {
+  background: rgba(212, 175, 55, 0.24);
+}
+
+.hero-skill-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.hero-sheet-layout {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 18px;
+}
+
+.hero-stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: rgba(12, 21, 35, 0.85);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+
+.tent-dialogue-box {
+  background: linear-gradient(160deg, rgba(28, 42, 68, 0.95), rgba(14, 22, 36, 0.96));
+  border: 1px solid var(--border-gold);
+  border-radius: 12px;
+  padding: 20px;
+}

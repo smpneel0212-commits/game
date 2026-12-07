@@ -19,14 +19,31 @@
       this.engine = engine;
       this.viewTeam = viewTeam; // 0 for player 1 / campaign / host; 1 for hotseat p2 or p2p guest
 
-      this.camera = { x: engine.map.width / 2, y: engine.map.height / 2, zoom: 0.72 };
+      this.camera = { x: engine.map.width / 2, y: engine.map.height / 2, zoom: 0.92 };
+      this.cameraMode = 'hero'; // 'hero' | 'free'
       this.selectedIds = [];
       this.dragBox = null; // { x1, y1, x2, y2 } in screen coords
       this.hoverWorld = null;
       this.terrainCache = null;
       this.weatherParticles = this._createWeatherParticles();
       this._buildTerrainCache();
-      this.fitMap();
+      this.centerOnHero(true);
+    }
+
+    centerOnHero(instant = false) {
+      const hero = this.engine.getHero ? this.engine.getHero(this.viewTeam) : null;
+      if (!hero) {
+        this.fitMap();
+        return;
+      }
+      if (instant) {
+        this.camera.x = hero.x + (this.viewTeam === 0 ? 120 : -120);
+        this.camera.y = hero.y;
+        this.camera.zoom = 0.95;
+      } else {
+        this.camera.x += (hero.x - this.camera.x) * 0.14;
+        this.camera.y += (hero.y - this.camera.y) * 0.14;
+      }
     }
 
     fitMap() {
@@ -265,6 +282,9 @@
       }
 
       const ctx = this.ctx;
+      if (this.cameraMode === 'hero' && !this.dragBox) {
+        this.centerOnHero(false);
+      }
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -302,12 +322,41 @@
         this._renderUnit(ctx, u);
       }
 
-      // 6. Projectiles (Roundshot & Canister)
+      // 6. Projectiles (Roundshot, Canister, Pistol)
       for (const p of this.engine.projectiles) {
-        ctx.fillStyle = p.type === 'canister' ? '#ffcf66' : '#1b1b1e';
+        ctx.fillStyle = p.type === 'canister' ? '#ffcf66' : p.type === 'pistol' ? '#ffe999' : '#1b1b1e';
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.type === 'canister' ? 2.5 : 4.2, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, p.type === 'canister' ? 2.5 : p.type === 'pistol' ? 3.2 : 4.2, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      // 6b. Hero Saber Slash Arcs & Artillery Target Markers
+      for (const arc of this.engine.slashArcs || []) {
+        const alpha = Math.max(0, arc.life / arc.maxLife);
+        ctx.save();
+        ctx.strokeStyle = arc.team === 0 ? `rgba(255, 224, 115, ${alpha})` : `rgba(255, 110, 110, ${alpha})`;
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(arc.x, arc.y, 64, arc.angle - 0.95, arc.angle + 0.95);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(arc.x, arc.y, 70, arc.angle - 0.85, arc.angle + 0.85);
+        ctx.stroke();
+        ctx.restore();
+      }
+      for (const tm of this.engine.targetMarkers || []) {
+        const alpha = Math.max(0, tm.life / tm.maxLife);
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 174, 66, ${alpha})`;
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(tm.x, tm.y, 44 * (1.2 - alpha * 0.3), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
 
       // 7. Smoke & Sparks
@@ -483,9 +532,11 @@
       const aliveRatio = Math.max(0.15, u.hp / u.maxHp);
       const visibleSoldiers = Math.max(1, Math.round(u.soldierCount * aliveRatio));
 
-      if (u.category === 'artillery') {
+      if (u.category === 'commander') {
+        this._drawHeroCharacter(ctx, u);
+      } else if (u.category === 'artillery') {
         this._drawArtilleryBattery(ctx, u);
-      } else if (u.category === 'cavalry' || u.category === 'commander') {
+      } else if (u.category === 'cavalry') {
         this._drawCavalrySquadron(ctx, u, visibleSoldiers, form);
       } else {
         this._drawInfantryFormation(ctx, u, visibleSoldiers, form);
@@ -538,9 +589,83 @@
         ctx.font = 'bold 10px Cinzel, serif';
         ctx.textAlign = 'center';
         ctx.fillText('ROUT', 0, barY - 4);
+      } else if (u.isHero) {
+        ctx.fillStyle = u.team === 0 ? '#ffe27a' : '#ff9a9a';
+        ctx.font = 'bold 11px Cinzel, serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(u.heroWoundedTimer > 0 ? 'UNHORSED' : u.name.toUpperCase(), 0, barY - 17);
       }
 
       ctx.restore();
+    }
+
+    _drawHeroCharacter(ctx, u) {
+      const isPlayerHero = u.team === 0;
+
+      // Golden or Crimson Hero Halo under feet/horse
+      ctx.save();
+      ctx.strokeStyle = isPlayerHero ? 'rgba(255, 216, 94, 0.85)' : 'rgba(225, 78, 78, 0.78)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 17, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Escort Chasseurs flanking behind Hero
+      const escortCoords = [[-13, -12], [-13, 12]];
+      escortCoords.forEach(([ex, ey]) => {
+        ctx.fillStyle = isPlayerHero ? '#4a3525' : '#3a2b28';
+        ctx.beginPath();
+        ctx.ellipse(ex, ey, 4.5, 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = u.def.coatColor;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      if (u.mounted && u.heroWoundedTimer <= 0) {
+        // White Arabian Charger Marengo (or enemy bay charger)
+        ctx.fillStyle = isPlayerHero ? '#f3efe6' : '#5e4032';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 10.5, 5.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#2d241b';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        // Flowing mane/tail
+        ctx.fillStyle = isPlayerHero ? '#dcd7cc' : '#261a14';
+        ctx.fillRect(-12, -1.8, 3.5, 3.6);
+      }
+
+      // Napoleon's Coat (Captain Blue vs Consul Red/Gold vs Iconic Grey Greatcoat)
+      let coat = u.def.coatColor;
+      if (isPlayerHero) {
+        coat = u.uniformStyle === 'captain' ? '#1f427d' : u.uniformStyle === 'consul' ? '#9c242b' : '#717984';
+      }
+      ctx.fillStyle = coat;
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Gold Epaulets
+      ctx.fillStyle = '#f0c850';
+      ctx.fillRect(-1.5, -5.5, 3, 2);
+      ctx.fillRect(-1.5, 3.5, 3, 2);
+
+      // Drawn Curved Officer Saber
+      ctx.strokeStyle = '#eef4ff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(3, 2.5);
+      ctx.lineTo(14.5, 5);
+      ctx.stroke();
+
+      // Iconic Black Bicorne Hat (worn sideways!) + Tricolor Cockade
+      ctx.fillStyle = '#12151d';
+      ctx.fillRect(-2.4, -6.2, 4.8, 12.4);
+      ctx.fillStyle = isPlayerHero ? '#d4af37' : '#ffffff';
+      ctx.fillRect(-0.8, -1.2, 1.8, 2.4);
     }
 
     _drawInfantryFormation(ctx, u, count, form) {

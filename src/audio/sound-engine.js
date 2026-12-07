@@ -308,6 +308,55 @@
       ];
       dirge.forEach(([f, off, d]) => this._playTone(f, t + off, d, 'sine', 0.16, this.sfxGain));
     }
+
+    playSaberSlash() {
+      if (!this.init() || this.muted || !this.sfxEnabled || !this.noiseBuffer) return;
+      const t = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(2400, t);
+      bp.frequency.exponentialRampToValueAtTime(750, t + 0.16);
+      bp.Q.value = 1.6;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.28, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.sfxGain);
+      src.start(t);
+      src.stop(t + 0.2);
+      this._playTone(980, t + 0.02, 0.11, 'triangle', 0.09, this.sfxGain);
+    }
+
+    playPistol() {
+      if (!this.init() || this.muted || !this.sfxEnabled || !this.noiseBuffer) return;
+      const t = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1600;
+      bp.Q.value = 0.7;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.36, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.sfxGain);
+      src.start(t);
+      src.stop(t + 0.28);
+      this._playTone(180, t, 0.12, 'sine', 0.24, this.sfxGain);
+    }
+
+    playLevelUp() {
+      if (!this.init() || this.muted || !this.sfxEnabled) return;
+      const t = this.ctx.currentTime;
+      [[440, 0], [554.37, 0.09], [659.25, 0.18], [880, 0.28]].forEach(([f, off]) => {
+        this._playTone(f, t + off, 0.38, 'triangle', 0.16, this.sfxGain);
+      });
+    }
   }
 
   NG.sound = new SoundEngine();

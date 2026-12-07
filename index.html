@@ -157,12 +157,14 @@
         <section class="campaign-detail-panel">
           <div class="camp-tabs">
             <button class="camp-tab active" data-tab="story">1. Life Story &amp; Briefing</button>
-            <button class="camp-tab" data-tab="army">2. Grande Armée Camp</button>
-            <button class="camp-tab" data-tab="marshals">3. Marshals</button>
-            <button class="camp-tab" data-tab="reforms">4. Code Napoléon &amp; Reforms</button>
+            <button class="camp-tab" data-tab="hero">2. Napoleon RPG &amp; Tent</button>
+            <button class="camp-tab" data-tab="army">3. Grande Armée Camp</button>
+            <button class="camp-tab" data-tab="marshals">4. Marshals</button>
+            <button class="camp-tab" data-tab="reforms">5. Code Napoléon &amp; Reforms</button>
           </div>
 
           <div id="tab-story" class="camp-tab-pane active"></div>
+          <div id="tab-hero" class="camp-tab-pane"></div>
           <div id="tab-army" class="camp-tab-pane"></div>
           <div id="tab-marshals" class="camp-tab-pane"></div>
           <div id="tab-reforms" class="camp-tab-pane"></div>
@@ -330,6 +332,7 @@
             <span id="hotseat-phase-badge" class="badge-gold">PLAYER 1 PLANNING</span>
             <button id="btn-hotseat-commit" class="btn btn-gold btn-sm">Commit Orders ▶</button>
           </div>
+          <button id="btn-camera-mode" class="btn btn-outline btn-sm" title="Switch between Follow Napoleon RPG mode and Free Tactical Camera [Tab]">Cam: Hero [Tab]</button>
           <button id="btn-fit-map" class="btn btn-ghost btn-sm">Fit Map</button>
           <button id="btn-battle-audio" class="btn btn-ghost btn-sm">🔊</button>
         </div>
@@ -356,9 +359,12 @@
 
         <!-- Trackpad / Touch Friendly Order Mode Pill -->
         <div class="battle-help-overlay">
-          <span>Controls: <strong>Left-Click / Drag</strong> Select • <strong>Right-Click</strong> Move / Attack • <strong>WASD / Middle-Drag</strong> Pan • <strong>Wheel</strong> Zoom</span>
+          <span><strong>WASD</strong> Ride/Move (<strong>Shift</strong> Gallop) • <strong>Space</strong> Saber • <strong>G</strong> Pistol • <strong>Q</strong> Aim Battery • <strong>E</strong> Charge • <strong>R</strong> Rally • <strong>F</strong> Square • <strong>P</strong> Pause</span>
           <button id="btn-toggle-order-mode" class="btn btn-outline btn-sm" title="Enable single-click Move/Attack for laptop trackpads">Trackpad Order Mode: OFF</button>
         </div>
+
+        <!-- Floating Napoleon Character RPG Action HUD -->
+        <div id="hero-action-hud" class="hero-action-hud"></div>
 
         <!-- Live Dispatch Feed (Top-Right Floating) -->
         <div class="battle-log-floating">

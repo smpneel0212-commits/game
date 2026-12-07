@@ -13,6 +13,9 @@
     hudTimer: 0,
     lastPowerKey: '',
     lastStripKey: '',
+    lastHeroSkillKey: '',
+    wasHeroMoving: false,
+    lastMouseWorld: { x: 800, y: 550 },
     trackpadOrderMode: false,
     keysPressed: {},
     isPanning: false,
@@ -230,7 +233,17 @@
         };
       });
       document.getElementById('btn-fit-map').onclick = () => {
-        if (this.renderer) this.renderer.fitMap();
+        if (!this.renderer) return;
+        this.renderer.cameraMode = 'free';
+        this.renderer.fitMap();
+        this._syncCameraModeBtn();
+      };
+      document.getElementById('btn-camera-mode').onclick = () => {
+        if (!this.renderer) return;
+        this.renderer.cameraMode = this.renderer.cameraMode === 'hero' ? 'free' : 'hero';
+        if (this.renderer.cameraMode === 'hero') this.renderer.centerOnHero(true);
+        else this.renderer.fitMap();
+        this._syncCameraModeBtn();
       };
       document.getElementById('btn-toggle-order-mode').onclick = () => {
         this.trackpadOrderMode = !this.trackpadOrderMode;
@@ -265,9 +278,29 @@
           this._renderSelectionPanel();
         } else if (e.key.toLowerCase() === 'h' && this.renderer.selectedIds.length) {
           this._dispatchBattleCommand(this._getActiveCommandTeam(), { type: 'halt', unitIds: this.renderer.selectedIds });
+        } else if (e.key.toLowerCase() === 'p') {
+          document.getElementById('btn-battle-pause').click();
+        } else if (e.key === 'Tab') {
+          e.preventDefault();
+          document.getElementById('btn-camera-mode').click();
         } else if (e.key === ' ') {
           e.preventDefault();
-          document.getElementById('btn-battle-pause').click();
+          const team = this._getActiveCommandTeam();
+          const hero = this.engine.getHero(team);
+          const ang = hero ? Math.atan2(this.lastMouseWorld.y - hero.y, this.lastMouseWorld.x - hero.x) : 0;
+          this._dispatchBattleCommand(team, { type: 'hero_slash', angle: ang });
+        } else if (e.key.toLowerCase() === 'g') {
+          const team = this._getActiveCommandTeam();
+          this._dispatchBattleCommand(team, { type: 'hero_pistol', x: this.lastMouseWorld.x, y: this.lastMouseWorld.y });
+        } else if (e.key.toLowerCase() === 'q') {
+          const team = this._getActiveCommandTeam();
+          this._dispatchBattleCommand(team, { type: 'hero_barrage', x: this.lastMouseWorld.x, y: this.lastMouseWorld.y });
+        } else if (e.key.toLowerCase() === 'e') {
+          this._dispatchBattleCommand(this._getActiveCommandTeam(), { type: 'hero_charge' });
+        } else if (e.key.toLowerCase() === 'r') {
+          this._dispatchBattleCommand(this._getActiveCommandTeam(), { type: 'hero_rally' });
+        } else if (e.key.toLowerCase() === 'f') {
+          this._dispatchBattleCommand(this._getActiveCommandTeam(), { type: 'hero_square' });
         }
       });
       window.addEventListener('keyup', (e) => {
@@ -342,9 +375,107 @@
         .join('');
 
       this._renderCampaignStoryTab();
+      this._renderCampaignHeroTab();
       this._renderCampaignArmyTab();
       this._renderCampaignMarshalsTab();
       this._renderCampaignReformsTab();
+    },
+
+    _renderCampaignHeroTab() {
+      const st = NG.campaign.state;
+      const h = st.hero;
+      const chap = NG.campaign.getCurrentChapter();
+      const pane = document.getElementById('tab-hero');
+      if (!h || !pane) return;
+
+      const statDefs = [
+        { key: 'martial', name: 'Sword & Valor', desc: 'Raises Napoleon’s Battle HP and Imperial Saber slash damage.' },
+        { key: 'tactics', name: 'Ballistic Genius', desc: 'Boosts Flintlock Pistol, Aim the Battery damage & accuracy.' },
+        { key: 'charisma', name: 'Imperial Presence', desc: 'Widens Command Aura, boosts Morale & cuts Recruitment cost.' },
+        { key: 'willpower', name: 'Iron Will', desc: 'Boosts Gallop stamina recovery, HP & Rally healing.' }
+      ];
+
+      const xpPct = Math.min(100, Math.round((h.xp / Math.max(1, h.nextXp)) * 100));
+      const talked = !!h.tentTalkedChapters[chap.id];
+      const companion = chap.tentCompanion;
+
+      pane.innerHTML = `
+        <div class="hero-sheet-layout">
+          <div>
+            <div class="data-card highlighted" style="margin-bottom:14px;">
+              <div class="data-card-head">
+                <strong>${st.commanderName}</strong>
+                <span class="badge-gold">LEVEL ${h.level}</span>
+              </div>
+              <div class="muted-sub">${chap.napoleonRank || 'Commander'} • ${chap.mounted ? 'Mounted on Marengo' : 'On Foot'}</div>
+              <div class="mini-stats">XP: ${h.xp} / ${h.nextXp} • Personal Kills: <strong>${h.personalKills}</strong> • Duels Won: <strong>${h.duelsWon}</strong></div>
+              <div class="progress-mini"><div style="width:${xpPct}%"></div></div>
+            </div>
+
+            <h3 style="font-family:var(--font-display);color:var(--gold-bright);margin-bottom:8px;">
+              Character Attributes ${h.statPoints > 0 ? `<span class="badge-gold">${h.statPoints} Points Available!</span>` : ''}
+            </h3>
+            ${statDefs.map((sd) => `
+              <div class="hero-stat-row">
+                <div>
+                  <strong style="color:var(--ivory);font-size:13.5px;">${sd.name}: <span style="color:var(--gold-bright)">${h.stats[sd.key]}</span></strong>
+                  <div class="muted-sub">${sd.desc}</div>
+                </div>
+                <button class="btn btn-gold btn-sm btn-alloc-stat" data-stat="${sd.key}" ${h.statPoints > 0 ? '' : 'disabled'}>+1</button>
+              </div>
+            `).join('')}
+
+            <h3 style="font-family:var(--font-display);color:var(--gold-bright);margin:14px 0 8px;">Personal Bonds</h3>
+            <div class="cards-grid" style="grid-template-columns:repeat(2,1fr);gap:8px;">
+              ${Object.entries(h.relationships || {}).map(([name, val]) => `
+                <div class="data-card" style="padding:9px 11px;">
+                  <div style="display:flex;justify-content:space-between;font-size:12px;">
+                    <strong style="text-transform:capitalize;">${name}</strong>
+                    <span style="color:var(--gold-bright);">${val}%</span>
+                  </div>
+                  <div class="progress-mini"><div style="width:${val}%;background:${val < 40 ? '#e55353' : '#d4af37'}"></div></div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div>
+            ${companion ? `
+              <div class="tent-dialogue-box">
+                <span class="badge-gold">PERSONAL COMMAND TENT • ${chap.year}</span>
+                <h3 style="font-family:var(--font-display);color:var(--gold-bright);margin:10px 0 8px;">${companion.name}</h3>
+                <p style="font-family:var(--font-serif);font-size:19px;line-height:1.5;color:var(--ivory);margin-bottom:16px;">${companion.prompt}</p>
+                ${talked
+                  ? `<div class="briefing-box"><strong style="color:var(--success);">✓ Conversation Completed This Chapter</strong><p class="muted-sub" style="margin-top:4px;">Your personal choices have shaped Napoleon’s stats and bonds for the battle ahead.</p></div>`
+                  : `<div class="choice-list">
+                      ${companion.replies.map((r, i) => `
+                        <button class="choice-btn btn-tent-reply" data-idx="${i}">
+                          <strong>${r.label}</strong>
+                          <span>${r.response}</span>
+                        </button>
+                      `).join('')}
+                    </div>`}
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+
+      pane.querySelectorAll('.btn-alloc-stat').forEach((b) => {
+        b.onclick = () => {
+          NG.sound.playClick();
+          NG.campaign.allocateHeroStat(b.dataset.stat);
+          this.renderCampaignHub();
+        };
+      });
+      pane.querySelectorAll('.btn-tent-reply').forEach((b) => {
+        b.onclick = () => {
+          NG.sound.playClick();
+          const rep = companion.replies[Number(b.dataset.idx)];
+          NG.campaign.answerTentDialogue(rep);
+          this.renderCampaignHub();
+        };
+      });
     },
 
     _renderCampaignStoryTab() {
@@ -1049,7 +1180,10 @@
       this._bindCanvasInput(canvas);
       this.lastPowerKey = '';
       this.lastStripKey = '';
+      this.lastHeroSkillKey = '';
+      this.wasHeroMoving = false;
       this.showScreen('battle');
+      this._syncCameraModeBtn();
       this._renderBattleHUD();
       this._renderSelectionPanel();
 
@@ -1121,13 +1255,40 @@
       this._renderBattleHUD();
     },
 
+    _syncCameraModeBtn() {
+      const btn = document.getElementById('btn-camera-mode');
+      if (!btn || !this.renderer) return;
+      btn.textContent = this.renderer.cameraMode === 'hero' ? 'Cam: Follow Napoleon [Tab]' : 'Cam: Tactical Map [Tab]';
+    },
+
     _handleCameraKeys(dt) {
-      if (!this.renderer || this.currentScreen !== 'battle') return;
+      if (!this.renderer || !this.engine || this.currentScreen !== 'battle') return;
       const panSpd = 520 / this.renderer.camera.zoom;
-      if (this.keysPressed['w'] || this.keysPressed['arrowup']) this.renderer.camera.y -= panSpd * dt;
-      if (this.keysPressed['s'] || this.keysPressed['arrowdown']) this.renderer.camera.y += panSpd * dt;
-      if (this.keysPressed['a'] || this.keysPressed['arrowleft']) this.renderer.camera.x -= panSpd * dt;
-      if (this.keysPressed['d'] || this.keysPressed['arrowright']) this.renderer.camera.x += panSpd * dt;
+      const activeTeam = this._getActiveCommandTeam();
+
+      if (this.renderer.cameraMode === 'hero') {
+        let dx = 0;
+        let dy = 0;
+        if (this.keysPressed['w'] || this.keysPressed['arrowup']) dy -= 1;
+        if (this.keysPressed['s'] || this.keysPressed['arrowdown']) dy += 1;
+        if (this.keysPressed['a'] || this.keysPressed['arrowleft']) dx -= 1;
+        if (this.keysPressed['d'] || this.keysPressed['arrowright']) dx += 1;
+        const moving = dx !== 0 || dy !== 0;
+        if (moving || this.wasHeroMoving) {
+          this._dispatchBattleCommand(activeTeam, {
+            type: 'hero_move',
+            dx,
+            dy,
+            sprint: !!this.keysPressed['shift']
+          });
+          this.wasHeroMoving = moving;
+        }
+      } else {
+        if (this.keysPressed['w'] || this.keysPressed['arrowup']) this.renderer.camera.y -= panSpd * dt;
+        if (this.keysPressed['s'] || this.keysPressed['arrowdown']) this.renderer.camera.y += panSpd * dt;
+        if (this.keysPressed['a'] || this.keysPressed['arrowleft']) this.renderer.camera.x -= panSpd * dt;
+        if (this.keysPressed['d'] || this.keysPressed['arrowright']) this.renderer.camera.x += panSpd * dt;
+      }
     },
 
     _bindCanvasInput(canvas) {
@@ -1190,6 +1351,7 @@
 
       canvas.onmousemove = (e) => {
         if (!this.renderer) return;
+        this.lastMouseWorld = this.renderer.screenToWorld(e.clientX, e.clientY);
         if (this.isPanning && this.panStart) {
           const dx = (e.clientX - this.panStart.x) / this.renderer.camera.zoom;
           const dy = (e.clientY - this.panStart.y) / this.renderer.camera.zoom;
@@ -1372,6 +1534,79 @@
         btn.disabled = cd > 0;
         btn.textContent = cd > 0 ? `${m.abilityName} (${cd}s)` : m.abilityName;
       });
+
+      // Napoleon / Commander Hero Action Bar
+      const hero = e.getHero ? e.getHero(activeTeam) : null;
+      const heroHud = document.getElementById('hero-action-hud');
+      if (heroHud && hero) {
+        const sk = e.heroSkills[activeTeam] || {};
+        const hHp = Math.round((hero.hp / hero.maxHp) * 100);
+        const hStam = Math.round(hero.stamina);
+        const skillKey = `${activeTeam}|${hero.heroWoundedTimer > 0 ? 1 : 0}`;
+        if (this.lastHeroSkillKey !== skillKey) {
+          this.lastHeroSkillKey = skillKey;
+          heroHud.innerHTML = `
+            <div class="hero-hud-top">
+              <strong style="font-family:var(--font-display);font-size:12px;color:var(--gold-bright);white-space:nowrap;">${hero.name}</strong>
+              <div class="hero-hud-bars">
+                <div class="hero-bar-wrap">HP <div class="progress-mini"><div id="hero-hp-fill" style="width:${hHp}%;background:#59d47e;"></div></div></div>
+                <div class="hero-bar-wrap">STM <div class="progress-mini"><div id="hero-stam-fill" style="width:${hStam}%;background:#60a5fa;"></div></div></div>
+              </div>
+            </div>
+            <div class="hero-skills-row">
+              <button class="hero-skill-btn" data-act="slash">[Space] Saber</button>
+              <button class="hero-skill-btn" data-act="pistol">[G] Pistol</button>
+              <button class="hero-skill-btn" data-act="barrage">[Q] Aim Battery</button>
+              <button class="hero-skill-btn" data-act="charge">[E] Follow Me!</button>
+              <button class="hero-skill-btn" data-act="rally">[R] Vive l'Empereur!</button>
+              <button class="hero-skill-btn" data-act="square">[F] Square/Line</button>
+            </div>
+          `;
+          heroHud.onclick = (ev) => {
+            const btn = ev.target.closest('.hero-skill-btn');
+            if (!btn || btn.disabled) return;
+            const t = this._getActiveCommandTeam();
+            const h = this.engine.getHero(t);
+            const enemies = this.engine.units.filter((u) => u.team !== t && u.state !== 'destroyed');
+            let nearE = null;
+            let bestD = Infinity;
+            if (h) {
+              enemies.forEach((e) => {
+                const d = Math.hypot(e.x - h.x, e.y - h.y);
+                if (d < bestD) { bestD = d; nearE = e; }
+              });
+            }
+            const aimX = nearE ? nearE.x : (h ? h.x + Math.cos(h.facing) * 240 : this.lastMouseWorld.x);
+            const aimY = nearE ? nearE.y : (h ? h.y + Math.sin(h.facing) * 240 : this.lastMouseWorld.y);
+            const act = btn.dataset.act;
+            if (act === 'slash') this._dispatchBattleCommand(t, { type: 'hero_slash', angle: nearE && h && bestD < 140 ? Math.atan2(nearE.y - h.y, nearE.x - h.x) : (h ? h.facing : 0) });
+            else if (act === 'pistol') this._dispatchBattleCommand(t, { type: 'hero_pistol', x: aimX, y: aimY });
+            else if (act === 'barrage') this._dispatchBattleCommand(t, { type: 'hero_barrage', x: aimX, y: aimY });
+            else if (act === 'charge') this._dispatchBattleCommand(t, { type: 'hero_charge' });
+            else if (act === 'rally') this._dispatchBattleCommand(t, { type: 'hero_rally' });
+            else if (act === 'square') this._dispatchBattleCommand(t, { type: 'hero_square' });
+          };
+        }
+        const hpFill = document.getElementById('hero-hp-fill');
+        const stamFill = document.getElementById('hero-stam-fill');
+        if (hpFill) hpFill.style.width = `${hHp}%`;
+        if (stamFill) stamFill.style.width = `${hStam}%`;
+        const mapBtns = {
+          slash: ['[Space] Saber', sk.slash],
+          pistol: ['[G] Pistol', sk.pistol],
+          barrage: ['[Q] Aim Battery', sk.barrage],
+          charge: ['[E] Follow Me!', sk.charge],
+          rally: ["[R] Vive l'Empereur!", sk.rally],
+          square: ['[F] Square/Line', 0]
+        };
+        Object.entries(mapBtns).forEach(([k, [lbl, cd]]) => {
+          const b = heroHud.querySelector(`.hero-skill-btn[data-act="${k}"]`);
+          if (!b) return;
+          const rem = Math.ceil(cd || 0);
+          b.disabled = hero.heroWoundedTimer > 0 || rem > 0;
+          b.textContent = rem > 0 ? `${lbl} (${rem}s)` : lbl;
+        });
+      }
     },
 
     _renderSelectionPanel() {
@@ -1466,8 +1701,8 @@
       document.getElementById('outcome-narrative').textContent = narrative;
       document.getElementById('outcome-stats').innerHTML = `
         <div class="outcome-stat"><span>Result</span><strong>${isWinner ? 'Victory' : 'Defeat'}</strong></div>
-        <div class="outcome-stat"><span>Enemy Casualties</span><strong>${summary.playerKills}</strong></div>
-        <div class="outcome-stat"><span>Friendly Losses</span><strong>${summary.playerLosses}</strong></div>
+        <div class="outcome-stat"><span>Army Kills</span><strong>${summary.playerKills}</strong></div>
+        <div class="outcome-stat"><span>Napoleon Kills</span><strong>${summary.heroKills || 0}</strong></div>
         <div class="outcome-stat"><span>Duration</span><strong>${summary.duration}s</strong></div>
       `;
 

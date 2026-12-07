@@ -40,6 +40,23 @@
         unlockedReforms: {},
         unlockedCodex,
         marshals: marshalsUnlocked,
+        hero: {
+          level: 1,
+          xp: 0,
+          nextXp: 100,
+          statPoints: 2,
+          stats: { martial: 4, tactics: 5, charisma: 4, willpower: 4 },
+          relationships: {
+            josephine: 65,
+            lannes: 85,
+            ney: 75,
+            davout: 80,
+            murat: 70
+          },
+          personalKills: 0,
+          duelsWon: 0,
+          tentTalkedChapters: {}
+        },
         // Standing Grande Armée carried between battles & upgraded with veterancy!
         armyRoster: [
           { uid: 'reg_1', type: 'fr_fusiliers', name: '1st Line Fusiliers (Corsican)', xp: 20, kills: 0, healthPct: 1.0 },
@@ -88,9 +105,90 @@
         if (!raw) return null;
         this.activeSlot = slot;
         this.state = JSON.parse(raw);
+        if (!this.state.hero) {
+          this.state.hero = {
+            level: 1,
+            xp: 0,
+            nextXp: 100,
+            statPoints: 2,
+            stats: { martial: 4, tactics: 5, charisma: 4, willpower: 4 },
+            relationships: { josephine: 65, lannes: 85, ney: 75, davout: 80, murat: 70 },
+            personalKills: 0,
+            duelsWon: 0,
+            tentTalkedChapters: {}
+          };
+        }
         return this.state;
       } catch (e) {
         return null;
+      }
+    }
+
+    grantHeroXp(amount) {
+      if (!this.state || !this.state.hero || !amount) return false;
+      const h = this.state.hero;
+      h.xp += amount;
+      let leveled = false;
+      while (h.xp >= h.nextXp) {
+        h.xp -= h.nextXp;
+        h.level += 1;
+        h.statPoints += 2;
+        h.nextXp = Math.round(h.nextXp * 1.35);
+        leveled = true;
+      }
+      if (leveled && NG.sound && NG.sound.playLevelUp) NG.sound.playLevelUp();
+      return leveled;
+    }
+
+    allocateHeroStat(key) {
+      if (!this.state || !this.state.hero) return false;
+      const h = this.state.hero;
+      if (h.statPoints <= 0 || typeof h.stats[key] !== 'number') return false;
+      h.stats[key] += 1;
+      h.statPoints -= 1;
+      this.save();
+      return true;
+    }
+
+    answerTentDialogue(reply) {
+      if (!this.state || !reply) return;
+      const chap = this.getCurrentChapter();
+      this.state.hero.tentTalkedChapters[chap.id] = true;
+      this._applyEffects(reply.effects || {});
+      this.state.historyLog.unshift(`${chap.year} (Personal Tent): ${reply.label}`);
+      this.save();
+    }
+
+    _applyEffects(ef) {
+      if (ef.gold) this.state.gold += ef.gold;
+      if (ef.authority) this.state.authority = Math.max(0, Math.min(100, this.state.authority + ef.authority));
+      if (ef.morale) this.state.baseMoraleBonus = Math.max(-12, Math.min(20, this.state.baseMoraleBonus + ef.morale));
+      if (ef.coalitionThreat) this.state.coalitionThreat = Math.max(0, Math.min(100, this.state.coalitionThreat + ef.coalitionThreat));
+      if (ef.trait && !this.state.traits.includes(ef.trait)) this.state.traits.push(ef.trait);
+      if (ef.artilleryBonus) this.state.chapterModifiers.artilleryBonus += ef.artilleryBonus;
+      if (ef.extraAmmo) this.state.chapterModifiers.extraAmmo += ef.extraAmmo;
+      if (ef.unlockCodex) this.state.unlockedCodex[ef.unlockCodex] = true;
+      if (ef.freeUnit) this.addRegiment(ef.freeUnit, null, true);
+      if (ef.heroXp) this.grantHeroXp(ef.heroXp);
+      if (ef.stat && this.state.hero) {
+        Object.entries(ef.stat).forEach(([k, v]) => {
+          if (typeof this.state.hero.stats[k] === 'number') this.state.hero.stats[k] += v;
+        });
+      }
+      if (ef.relationship && this.state.hero?.relationships) {
+        Object.entries(ef.relationship).forEach(([k, v]) => {
+          const cur = this.state.hero.relationships[k] ?? 70;
+          this.state.hero.relationships[k] = Math.max(0, Math.min(100, cur + v));
+        });
+      }
+      if (ef.marshalLoyalty) {
+        Object.entries(ef.marshalLoyalty).forEach(([mId, delta]) => {
+          if (!this.state.marshals[mId]) {
+            const base = NG.MARSHALS[mId]?.loyalty || 80;
+            this.state.marshals[mId] = { unlocked: true, loyalty: base, battles: 0 };
+          }
+          this.state.marshals[mId].loyalty = Math.max(10, Math.min(100, this.state.marshals[mId].loyalty + delta));
+        });
       }
     }
 
@@ -102,27 +200,7 @@
 
     applyNarrativeChoice(choice) {
       if (!this.state || !choice) return;
-      const ef = choice.effects || {};
-      if (ef.gold) this.state.gold += ef.gold;
-      if (ef.authority) this.state.authority = Math.max(0, Math.min(100, this.state.authority + ef.authority));
-      if (ef.morale) this.state.baseMoraleBonus = Math.max(-12, Math.min(20, this.state.baseMoraleBonus + ef.morale));
-      if (ef.coalitionThreat) this.state.coalitionThreat = Math.max(0, Math.min(100, this.state.coalitionThreat + ef.coalitionThreat));
-      if (ef.trait && !this.state.traits.includes(ef.trait)) this.state.traits.push(ef.trait);
-      if (ef.artilleryBonus) this.state.chapterModifiers.artilleryBonus += ef.artilleryBonus;
-      if (ef.extraAmmo) this.state.chapterModifiers.extraAmmo += ef.extraAmmo;
-      if (ef.unlockCodex) this.state.unlockedCodex[ef.unlockCodex] = true;
-      if (ef.freeUnit) {
-        this.addRegiment(ef.freeUnit, null, true);
-      }
-      if (ef.marshalLoyalty) {
-        Object.entries(ef.marshalLoyalty).forEach(([mId, delta]) => {
-          if (!this.state.marshals[mId]) {
-            const base = NG.MARSHALS[mId]?.loyalty || 80;
-            this.state.marshals[mId] = { unlocked: true, loyalty: base, battles: 0 };
-          }
-          this.state.marshals[mId].loyalty = Math.max(10, Math.min(100, this.state.marshals[mId].loyalty + delta));
-        });
-      }
+      this._applyEffects(choice.effects || {});
 
       const chap = this.getCurrentChapter();
       this.state.historyLog.unshift(`${chap.year} (${chap.title}): ${choice.label}`);
@@ -142,26 +220,29 @@
     }
 
     getCampaignModifiers() {
+      const heroStats = this.state?.hero?.stats || { martial: 4, tactics: 5, charisma: 4, willpower: 4 };
       const mods = {
+        heroLevel: this.state?.hero?.level || 1,
+        heroStats,
         speedMult: 1,
         infantryFireMult: 1,
         infantryMeleeMult: 1,
-        moraleFlat: this.state ? this.state.baseMoraleBonus : 0,
-        staminaRegenMult: 1,
+        moraleFlat: (this.state ? this.state.baseMoraleBonus : 0) + Math.max(0, heroStats.charisma - 4) * 1.5,
+        staminaRegenMult: 1 + Math.max(0, heroStats.willpower - 4) * 0.04,
         victoryGoldBonus: 0,
         cavalryChargeMult: 1,
         cavalryHpMult: 1,
-        artilleryDamageMult: 1 + (this.state?.chapterModifiers?.artilleryBonus || 0),
+        artilleryDamageMult: 1 + (this.state?.chapterModifiers?.artilleryBonus || 0) + Math.max(0, heroStats.tactics - 5) * 0.03,
         artilleryReloadMult: 1,
-        artilleryAccuracyBonus: 0,
+        artilleryAccuracyBonus: Math.max(0, heroStats.tactics - 5) * 0.02,
         artilleryAmmoBonus: this.state?.chapterModifiers?.extraAmmo || 0,
         infantryAmmoBonus: this.state?.chapterModifiers?.extraAmmo || 0,
         fordSpeedMult: 1,
         coverBonus: 0,
         chapterGoldBonus: 0,
-        auraMult: 1,
+        auraMult: 1 + Math.max(0, heroStats.charisma - 4) * 0.05,
         abilityCooldownMult: 1,
-        recruitDiscount: 0,
+        recruitDiscount: Math.min(0.12, Math.max(0, heroStats.charisma - 4) * 0.015),
         unlockOldGuard: (this.state?.currentChapterIndex || 0) >= 3
       };
 
@@ -321,6 +402,11 @@
         : Math.round(chap.rewardGold * 0.45) + mods.chapterGoldBonus;
       this.state.gold += goldReward;
       this.state.authority = Math.max(0, Math.min(100, this.state.authority + (won ? 8 : -6)));
+      if (this.state.hero) {
+        this.state.hero.personalKills += summary.heroKills || 0;
+        if (summary.enemyCommanderDefeated) this.state.hero.duelsWon += 1;
+        this.grantHeroXp((won ? 80 : 35) + (summary.heroKills || 0) * 3);
+      }
 
       this.state.completedChapters[chap.id] = {
         outcome: won ? 'victory' : 'defeat',
