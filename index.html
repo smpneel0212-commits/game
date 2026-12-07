@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>L'EMPEREUR — The Life & Wars of Napoleon Bonaparte</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- ==================== SCREEN 1: TITLE HALL ==================== -->
+    <section id="screen-title" class="screen active">
+      <div class="title-backdrop"></div>
+      <div class="title-vignette"></div>
+      <div class="title-container">
+        <div class="imperial-crest">
+          <svg viewBox="0 0 120 86" class="eagle-svg" aria-hidden="true">
+            <path d="M60 12 L74 22 L112 16 L96 42 L106 54 L76 48 L66 76 L60 66 L54 76 L44 48 L14 54 L24 42 L8 16 L46 22 Z" fill="url(#goldGrad)" stroke="#4c3510" stroke-width="2"/>
+            <circle cx="60" cy="40" r="9" fill="#132544" stroke="#f5d77f" stroke-width="2"/>
+            <text x="60" y="44" text-anchor="middle" fill="#f5d77f" font-size="11" font-family="Cinzel, serif" font-weight="900">N</text>
+            <defs>
+              <linearGradient id="goldGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#f7de8a"/>
+                <stop offset="50%" stop-color="#d4af37"/>
+                <stop offset="100%" stop-color="#8b6914"/>
+              </linearGradient>
+            </defs>
+          </svg>
+          <span class="crest-eyebrow">1769 • AJACCIO — ST. HELENA • 1821</span>
+        </div>
+
+        <h1 class="game-title">L'EMPEREUR</h1>
+        <p class="game-subtitle">The Life, Campaigns &amp; Tactical Battles of Napoleon Bonaparte</p>
+
+        <div class="title-menu-grid">
+          <div class="menu-card primary-card">
+            <div class="card-tag">10-CHAPTER STORY CAMPAIGN</div>
+            <h2>The Life of Napoleon</h2>
+            <p>Rise from an impoverished Corsican lieutenant at Toulon to First Consul and Emperor of Europe. Shape the Code Napoléon, command veteran corps, manage rival marshals, and rewrite Waterloo.</p>
+            <div class="btn-row">
+              <button id="btn-continue-campaign" class="btn btn-gold hidden">Continue Campaign</button>
+              <button id="btn-new-campaign" class="btn btn-primary">Begin New Life Story</button>
+            </div>
+          </div>
+
+          <div class="menu-card">
+            <div class="card-tag">FIGHT OTHER PEOPLE • 3 MODES</div>
+            <h2>Multiplayer &amp; PvP Arena</h2>
+            <p>Challenge friends online via Peer-to-Peer WebRTC rooms, duel live across browser tabs, or play privacy-curtained 2-Player Hotseat ("Commanders' Table") on one computer.</p>
+            <div class="btn-row">
+              <button id="btn-open-multiplayer" class="btn btn-crimson">Enter Multiplayer Lobby</button>
+              <button id="btn-open-skirmish" class="btn btn-outline">Solo Custom Skirmish</button>
+            </div>
+          </div>
+
+          <div class="menu-card compact-card">
+            <div class="card-tag">ARCHIVE &amp; SETTINGS</div>
+            <h2>Encyclopaedia Napoleona</h2>
+            <p>Explore unlocked biographies, tactical doctrines, weapons science, and audio controls.</p>
+            <div class="btn-row">
+              <button id="btn-open-codex" class="btn btn-outline">Open Historical Codex</button>
+              <button id="btn-toggle-audio-title" class="btn btn-ghost">Audio: ON</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 2: GRAND CAMPAIGN HUB ==================== -->
+    <section id="screen-campaign" class="screen">
+      <header class="imperial-topbar">
+        <div class="topbar-left">
+          <button id="btn-campaign-home" class="btn btn-ghost btn-sm">◀ Title</button>
+          <div class="campaign-heading">
+            <span id="camp-chapter-badge" class="badge-gold">CHAPTER I</span>
+            <div>
+              <h2 id="camp-chapter-title">The Hungry Lieutenant</h2>
+              <span id="camp-chapter-year" class="muted-sub">1769–1793 • Toulon</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="topbar-stats">
+          <div class="stat-pill" title="Imperial Treasury in Francs">
+            <span class="stat-lbl">TREASURY</span>
+            <strong id="stat-gold">600 F</strong>
+          </div>
+          <div class="stat-pill" title="Imperial Authority & Political Capital">
+            <span class="stat-lbl">AUTHORITY</span>
+            <strong id="stat-authority">30%</strong>
+          </div>
+          <div class="stat-pill" title="Army Morale Modifier">
+            <span class="stat-lbl">ARMY MORALE</span>
+            <strong id="stat-morale">+0</strong>
+          </div>
+          <div class="stat-pill danger" title="European Coalition Alarm">
+            <span class="stat-lbl">COALITION THREAT</span>
+            <strong id="stat-threat">15%</strong>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button id="btn-save-export" class="btn btn-ghost btn-sm" title="Export Campaign JSON">Export Save</button>
+          <button id="btn-save-import" class="btn btn-ghost btn-sm" title="Import Campaign JSON">Import</button>
+          <input id="file-import-save" type="file" accept=".json" class="hidden" />
+          <button id="btn-camp-codex" class="btn btn-outline btn-sm">Codex</button>
+          <button id="btn-camp-audio" class="btn btn-ghost btn-sm">🔊</button>
+        </div>
+      </header>
+
+      <div class="campaign-timeline-strip" id="campaign-timeline"></div>
+
+      <main class="campaign-workspace">
+        <!-- Left Pane: Interactive Campaign Theater Map + Chronicles -->
+        <aside class="campaign-map-panel">
+          <div class="panel-header">
+            <h3>Theater of Europe &amp; Egypt</h3>
+            <span id="camp-traits-list" class="trait-chips"></span>
+          </div>
+          <div class="theater-map-wrap">
+            <svg id="theater-map-svg" viewBox="0 0 1000 840" class="theater-svg">
+              <!-- Stylized Europe & Mediterranean coastline silhouettes -->
+              <rect width="1000" height="840" fill="#0f1b2b" />
+              <g opacity="0.25" stroke="#d4af37" stroke-width="1">
+                <line x1="0" y1="210" x2="1000" y2="210"/>
+                <line x1="0" y1="420" x2="1000" y2="420"/>
+                <line x1="0" y1="630" x2="1000" y2="630"/>
+                <line x1="250" y1="0" x2="250" y2="840"/>
+                <line x1="500" y1="0" x2="500" y2="840"/>
+                <line x1="750" y1="0" x2="750" y2="840"/>
+              </g>
+              <!-- Landmass abstract cartographic shapes -->
+              <path d="M180,120 L380,100 L420,240 L270,290 L190,230 Z" fill="#233447" stroke="#4f6680" stroke-width="1.5"/> <!-- Britain -->
+              <path d="M230,360 L370,330 L510,270 L680,210 L960,160 L980,520 L860,550 L760,460 L660,490 L570,580 L490,480 L380,540 L270,550 L210,450 Z" fill="#28384a" stroke="#6d8199" stroke-width="1.8"/> <!-- Continental Europe -->
+              <path d="M460,475 L540,485 L580,585 L525,620 L480,545 Z" fill="#2e4154" stroke="#6d8199" stroke-width="1.5"/> <!-- Italy -->
+              <path d="M720,660 L960,650 L970,830 L740,830 Z" fill="#3a3326" stroke="#857452" stroke-width="1.5"/> <!-- Egypt / Nile -->
+              <text x="295" y="210" fill="#7f96ad" font-size="14" font-family="Cinzel, serif">GREAT BRITAIN</text>
+              <text x="360" y="420" fill="#a8b8c9" font-size="16" font-family="Cinzel, serif">FRANCE</text>
+              <text x="580" y="340" fill="#9eb0c2" font-size="14" font-family="Cinzel, serif">GERMANY / AUSTRIA</text>
+              <text x="820" y="250" fill="#9eb0c2" font-size="16" font-family="Cinzel, serif">RUSSIA</text>
+              <text x="815" y="750" fill="#c7ad78" font-size="15" font-family="Cinzel, serif">EGYPT</text>
+              <g id="theater-routes"></g>
+              <g id="theater-nodes"></g>
+            </svg>
+          </div>
+
+          <div class="chronicle-feed">
+            <h4>Imperial Chronicle</h4>
+            <ul id="camp-history-log"></ul>
+          </div>
+        </aside>
+
+        <!-- Right Pane: Story / War Council / Reforms / Marshals -->
+        <section class="campaign-detail-panel">
+          <div class="camp-tabs">
+            <button class="camp-tab active" data-tab="story">1. Life Story &amp; Briefing</button>
+            <button class="camp-tab" data-tab="army">2. Grande Armée Camp</button>
+            <button class="camp-tab" data-tab="marshals">3. Marshals</button>
+            <button class="camp-tab" data-tab="reforms">4. Code Napoléon &amp; Reforms</button>
+          </div>
+
+          <div id="tab-story" class="camp-tab-pane active"></div>
+          <div id="tab-army" class="camp-tab-pane"></div>
+          <div id="tab-marshals" class="camp-tab-pane"></div>
+          <div id="tab-reforms" class="camp-tab-pane"></div>
+        </section>
+      </main>
+    </section>
+
+    <!-- ==================== SCREEN 3: MULTIPLAYER & SKIRMISH LOBBY ==================== -->
+    <section id="screen-lobby" class="screen">
+      <header class="imperial-topbar">
+        <div class="topbar-left">
+          <button id="btn-lobby-back" class="btn btn-ghost btn-sm">◀ Back to Hall</button>
+          <div class="campaign-heading">
+            <span class="badge-gold">WAR ROOM</span>
+            <div>
+              <h2 id="lobby-heading">Multiplayer &amp; Skirmish Command</h2>
+              <span class="muted-sub">Draft Custom Armies • Fight Real Opponents or Coalition AI</span>
+            </div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button id="btn-lobby-audio" class="btn btn-ghost btn-sm">🔊</button>
+        </div>
+      </header>
+
+      <div class="lobby-layout">
+        <!-- Column 1: Connection Mode & Room -->
+        <div class="lobby-panel">
+          <h3>1. Battle Mode</h3>
+          <div class="mode-selector" id="lobby-mode-buttons">
+            <button class="mode-btn active" data-mode="hotseat">
+              <strong>2-Player Hotseat</strong>
+              <span>Commanders' Table (Same PC, Turn-Based WeGo)</span>
+            </button>
+            <button class="mode-btn" data-mode="broadcast">
+              <strong>Cross-Tab Live Arena</strong>
+              <span>Open 2 Browser Tabs &amp; Fight Real-Time</span>
+            </button>
+            <button class="mode-btn" data-mode="peerjs">
+              <strong>Online P2P Room</strong>
+              <span>Internet WebRTC via Room Code</span>
+            </button>
+            <button class="mode-btn" data-mode="manual_rtc">
+              <strong>Serverless WebRTC Token</strong>
+              <span>Copy/Paste Invite &amp; Reply Tokens Anywhere</span>
+            </button>
+            <button class="mode-btn" data-mode="skirmish">
+              <strong>Solo Skirmish vs AI</strong>
+              <span>Custom Battle against Coalition Generals</span>
+            </button>
+          </div>
+
+          <div id="lobby-connection-box" class="connection-box"></div>
+
+          <div class="field-group">
+            <label>Battlefield Map</label>
+            <select id="lobby-map-select"></select>
+          </div>
+          <div class="field-row">
+            <div class="field-group">
+              <label>Battle Budget</label>
+              <select id="lobby-budget-select">
+                <option value="1800">1,800 Francs (Skirmish)</option>
+                <option value="2800" selected>2,800 Francs (Grand Battle)</option>
+                <option value="4200">4,200 Francs (Imperial Clash)</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label>Weather</label>
+              <select id="lobby-weather-select">
+                <option value="map_default">Historical Default</option>
+                <option value="clear">Clear Skies</option>
+                <option value="fog">Austerlitz Fog</option>
+                <option value="rain">Waterloo Rain</option>
+                <option value="snow">Russian Snow</option>
+                <option value="heat">Nile Desert Heat</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Column 2: Draft Army (Player 1 / Your Army) -->
+        <div class="lobby-panel">
+          <div class="panel-header">
+            <h3 id="draft-p1-title">2. Draft Your Army</h3>
+            <span id="draft-p1-budget" class="budget-badge">0 / 2800 F</span>
+          </div>
+          <div class="field-group">
+            <label>Choose Nation</label>
+            <select id="lobby-p1-faction"></select>
+          </div>
+          <div id="lobby-p1-shop" class="draft-shop-list"></div>
+          <h4>Commissioned Regiments</h4>
+          <div id="lobby-p1-roster" class="draft-roster-list"></div>
+        </div>
+
+        <!-- Column 3: Opponent Army (P2 / AI / Remote Status & Chat) -->
+        <div class="lobby-panel">
+          <div class="panel-header">
+            <h3 id="draft-p2-title">3. Opponent Force</h3>
+            <span id="draft-p2-budget" class="budget-badge">Ready</span>
+          </div>
+          <div id="lobby-p2-controls">
+            <div class="field-group">
+              <label>Opponent Nation</label>
+              <select id="lobby-p2-faction"></select>
+            </div>
+            <div id="lobby-p2-shop" class="draft-shop-list"></div>
+            <h4>Opponent Regiments</h4>
+            <div id="lobby-p2-roster" class="draft-roster-list"></div>
+          </div>
+
+          <div id="lobby-remote-chat" class="hidden">
+            <h4>Commander Dispatches (Lobby Chat)</h4>
+            <div id="chat-messages" class="chat-box"></div>
+            <div class="chat-input-row">
+              <input id="chat-input" type="text" placeholder="Send taunt or strategy..." />
+              <button id="btn-send-chat" class="btn btn-outline btn-sm">Send</button>
+            </div>
+          </div>
+
+          <div class="lobby-launch-bar">
+            <button id="btn-launch-multiplayer" class="btn btn-gold btn-lg full-width">Launch Battle!</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 4: TACTICAL BATTLEFIELD ==================== -->
+    <section id="screen-battle" class="screen">
+      <header class="battle-hud-top">
+        <div class="hud-left">
+          <button id="btn-battle-retreat" class="btn btn-ghost btn-sm">Retreat / Exit</button>
+          <div>
+            <strong id="battle-title">Battle of Austerlitz</strong>
+            <span id="battle-weather-badge" class="weather-pill">FOG</span>
+          </div>
+        </div>
+
+        <div class="hud-center">
+          <div class="army-meter">
+            <span id="hud-p1-name" class="team-blue">FRANCE</span>
+            <div class="meter-track"><div id="hud-p1-bar" class="meter-fill blue" style="width:100%"></div></div>
+            <strong id="hud-p1-vp">0 VP</strong>
+          </div>
+          <div class="battle-clock">
+            <span id="battle-timer">00:00</span>
+            <small id="battle-mode-label">REAL-TIME</small>
+          </div>
+          <div class="army-meter right">
+            <strong id="hud-p2-vp">0 VP</strong>
+            <div class="meter-track"><div id="hud-p2-bar" class="meter-fill red" style="width:100%"></div></div>
+            <span id="hud-p2-name" class="team-red">COALITION</span>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <div id="realtime-controls" class="speed-controls">
+            <button id="btn-battle-pause" class="btn btn-outline btn-sm">⏸ Pause</button>
+            <button class="btn btn-ghost btn-sm speed-btn" data-speed="0.5">0.5x</button>
+            <button class="btn btn-ghost btn-sm speed-btn active" data-speed="1">1x</button>
+            <button class="btn btn-ghost btn-sm speed-btn" data-speed="2">2x</button>
+          </div>
+          <div id="hotseat-controls" class="hidden">
+            <span id="hotseat-phase-badge" class="badge-gold">PLAYER 1 PLANNING</span>
+            <button id="btn-hotseat-commit" class="btn btn-gold btn-sm">Commit Orders ▶</button>
+          </div>
+          <button id="btn-fit-map" class="btn btn-ghost btn-sm">Fit Map</button>
+          <button id="btn-battle-audio" class="btn btn-ghost btn-sm">🔊</button>
+        </div>
+      </header>
+
+      <div class="battle-stage">
+        <canvas id="battle-canvas"></canvas>
+
+        <!-- Mid-Battle Historical Banner -->
+        <div id="battle-event-banner" class="battle-event-banner hidden">
+          <h3 id="event-banner-title">Desaix Arrives!</h3>
+          <p id="event-banner-text"></p>
+        </div>
+
+        <!-- Hotseat Privacy Curtain -->
+        <div id="hotseat-curtain" class="hotseat-curtain hidden">
+          <div class="curtain-box">
+            <span class="badge-gold">COMMANDERS' TABLE</span>
+            <h2 id="curtain-title">Pass Controls to Player 2</h2>
+            <p id="curtain-desc">Hidden maneuvers and flank orders are concealed. Click ready once your opponent is no longer watching the screen.</p>
+            <button id="btn-curtain-ready" class="btn btn-gold btn-lg">I Am Ready to Command</button>
+          </div>
+        </div>
+
+        <!-- Trackpad / Touch Friendly Order Mode Pill -->
+        <div class="battle-help-overlay">
+          <span>Controls: <strong>Left-Click / Drag</strong> Select • <strong>Right-Click</strong> Move / Attack • <strong>WASD / Middle-Drag</strong> Pan • <strong>Wheel</strong> Zoom</span>
+          <button id="btn-toggle-order-mode" class="btn btn-outline btn-sm" title="Enable single-click Move/Attack for laptop trackpads">Trackpad Order Mode: OFF</button>
+        </div>
+
+        <!-- Live Dispatch Feed (Top-Right Floating) -->
+        <div class="battle-log-floating">
+          <div class="log-title">Field Dispatches</div>
+          <ul id="battle-log-list"></ul>
+        </div>
+      </div>
+
+      <!-- Bottom Command Dock -->
+      <footer class="battle-hud-bottom">
+        <div class="dock-roster-strip" id="battle-unit-strip"></div>
+
+        <div class="dock-selection-panel" id="battle-selection-panel">
+          <div class="empty-selection">Select a regiment on the battlefield or bottom strip to issue formations and orders.</div>
+        </div>
+
+        <div class="dock-marshal-powers">
+          <div class="powers-header">Marshal Powers</div>
+          <div id="battle-powers-grid" class="powers-grid"></div>
+        </div>
+      </footer>
+    </section>
+
+    <!-- ==================== MODAL: BATTLE OUTCOME ==================== -->
+    <div id="modal-outcome" class="modal-backdrop hidden">
+      <div class="modal-card outcome-card">
+        <span id="outcome-badge" class="badge-gold">VICTORY</span>
+        <h2 id="outcome-title">The Sun of Austerlitz</h2>
+        <p id="outcome-narrative" class="outcome-prose"></p>
+        <div id="outcome-stats" class="outcome-stats-grid"></div>
+        <div id="outcome-actions" class="btn-row center"></div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: CODEX ==================== -->
+    <div id="modal-codex" class="modal-backdrop hidden">
+      <div class="modal-card codex-card">
+        <div class="modal-head">
+          <h2>Encyclopaedia Napoleona</h2>
+          <button id="btn-close-codex" class="btn btn-ghost btn-sm">✕ Close</button>
+        </div>
+        <div id="codex-grid" class="codex-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ordered Classic Scripts (works over file://, http://localhost, AND GitHub Pages!) -->
+  <script defer src="src/data/units.js"></script>
+  <script defer src="src/data/marshals.js"></script>
+  <script defer src="src/data/reforms.js"></script>
+  <script defer src="src/data/codex.js"></script>
+  <script defer src="src/data/maps.js"></script>
+  <script defer src="src/data/campaign-chapters.js"></script>
+  <script defer src="src/audio/sound-engine.js"></script>
+  <script defer src="src/engine/campaign-manager.js"></script>
+  <script defer src="src/engine/battle-engine.js"></script>
+  <script defer src="src/engine/battle-renderer.js"></script>
+  <script defer src="src/net/multiplayer.js"></script>
+  <script defer src="src/ui/app.js"></script>
+</body>
+</html>
