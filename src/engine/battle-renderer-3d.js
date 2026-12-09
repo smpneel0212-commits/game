@@ -58,7 +58,7 @@
       // Dynamic Pools
       this.heroRigs = new Map();
       this.heroSlashAnim = { 0: 0, 1: 0 };
-      this.lastSeenSlashCount = 0;
+      this.lastSeenSlashId = 0;
       this.unitFlags = new Map();
       this.projMeshes = [];
       this.smokeMeshes = [];
@@ -1013,19 +1013,42 @@
       this.scene.add(this.weatherSystem);
     }
 
-    // Raycast Aim Target from Screen Center (for GTA Shoot/Artillery) or Mouse Click (Tactical Mode)
+    // Raycast Aim Target from Screen Center (for GTA Shoot/Artillery) or Mouse Click
     getAimWorldPoint(screenNdcX = 0, screenNdcY = 0) {
       this.raycaster.setFromCamera(new THREE.Vector2(screenNdcX, screenNdcY), this.camera);
+
+      // Priority 1: Direct hit on any enemy 3D hero hitbox under the reticle!
+      const enemyRoots = [];
+      (this.engine.units || []).forEach((u) => {
+        if (u.isHero && u.team !== this.viewTeam && u.state !== 'destroyed') {
+          const rig = this.heroRigs.get(u.id);
+          if (rig && rig.root && rig.root.visible) enemyRoots.push(rig.root);
+        }
+      });
+      if (enemyRoots.length > 0) {
+        const heroHits = this.raycaster.intersectObjects(enemyRoots, true);
+        if (heroHits.length > 0 && heroHits[0].distance <= 950) {
+          return { x: heroHits[0].point.x, y: heroHits[0].point.z, hit3D: heroHits[0].point };
+        }
+      }
+
+      // Priority 2: Terrain hit within reasonable tactical horizon
       if (this.terrainMesh) {
         const hits = this.raycaster.intersectObject(this.terrainMesh);
-        if (hits.length > 0) {
+        if (hits.length > 0 && hits[0].distance <= 950) {
           return { x: hits[0].point.x, y: hits[0].point.z, hit3D: hits[0].point };
         }
       }
-      // Fallback plane intersection
+
+      // Priority 3: Ground plane ONLY if ray points forward/downward; otherwise project straight ahead along ray (prevents shooting behind at 0,0!)
       const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
       const pt = new THREE.Vector3();
-      this.raycaster.ray.intersectPlane(plane, pt);
+      const hitPlane = this.raycaster.ray.intersectPlane(plane, pt);
+      if (hitPlane && pt.distanceTo(this.raycaster.ray.origin) <= 900) {
+        return { x: pt.x, y: pt.z, hit3D: pt };
+      }
+
+      pt.copy(this.raycaster.ray.origin).addScaledVector(this.raycaster.ray.direction, 320);
       return { x: pt.x, y: pt.z, hit3D: pt };
     }
 
@@ -1276,13 +1299,15 @@
     }
 
     _updateHeroMeshes(dt) {
-      // Detect fresh saber slash trigger from engine
+      // Detect every fresh saber/scimitar slash trigger reliably by monotonic ID
       const arcs = this.engine.slashArcs || [];
-      if (arcs.length > this.lastSeenSlashCount) {
-        const latest = arcs[arcs.length - 1];
-        if (latest) this.heroSlashAnim[latest.team] = 0.28;
+      for (let i = 0; i < arcs.length; i++) {
+        const arc = arcs[i];
+        if (arc && (arc.id || 0) > this.lastSeenSlashId) {
+          this.lastSeenSlashId = arc.id;
+          this.heroSlashAnim[arc.team] = 0.28;
+        }
       }
-      this.lastSeenSlashCount = arcs.length;
 
       [0, 1].forEach((t) => {
         if (this.heroSlashAnim[t] > 0) this.heroSlashAnim[t] = Math.max(0, this.heroSlashAnim[t] - dt);
@@ -1566,6 +1591,7 @@
 
     dispose() {
       try {
+        if (this.renderer.forceContextLoss) this.renderer.forceContextLoss();
         this.renderer.dispose();
       } catch (e) {}
     }

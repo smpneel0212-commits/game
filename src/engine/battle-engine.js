@@ -84,6 +84,7 @@
         1: { slash: 0, pistol: 0, barrage: 0, charge: 0, rally: 0, grapeshot: 0, tempest: 0, sun: 0 }
       };
       this.slashArcs = [];
+      this.slashSeq = 0;
       this.targetMarkers = [];
       this.heroKills = 0;
       this.enemyCommanderDefeated = false;
@@ -209,8 +210,8 @@
             : ((entry.name || '').toLowerCase().includes('napoleon') || (entry.name || '').toLowerCase().includes('bonaparte') || (team === 0 && (!this.chapter || this.chapter.id < 100))),
           imperialBuffTimer: 0,
           aiParryTimer: 0,
-          aiParryCooldown: 1.5,
-          aiSpecialCooldown: 2.8,
+          aiParryCooldown: 1.8,
+          aiSpecialCooldown: 3.6,
           aiWindup: null,
           def
         };
@@ -293,10 +294,24 @@
     // Command issuing (supports local, hotseat, and P2P network)
     issueCommand(team, cmd) {
       if (this.ended) return false;
+      if (this.paused && !['hero_weapon', 'hero_move'].includes(cmd.type)) return false;
       if (this.hotseat.active) {
         if (this.hotseat.phase === 'planning_p1' && team !== 0) return false;
         if (this.hotseat.phase === 'planning_p2' && team !== 1) return false;
-        if (this.hotseat.phase === 'executing') return false;
+        if (this.hotseat.phase !== 'executing') {
+          const hero = this.getHero(team);
+          if (cmd.type === 'hero_move' && hero && (cmd.dx || cmd.dy)) {
+            hero.targetX = clamp(hero.x + cmd.dx * 160, 45, this.map.width - 45);
+            hero.targetY = clamp(hero.y + cmd.dy * 160, 45, this.map.height - 45);
+            hero.facing = Math.atan2(hero.targetY - hero.y, hero.targetX - hero.x);
+            return true;
+          }
+          if (['hero_attack', 'hero_grapeshot', 'hero_tempest', 'hero_sun', 'hero_barrage'].includes(cmd.type) && hero) {
+            hero.queuedHotseatCmd = { ...cmd };
+            this.addFloatingText(hero.x, hero.y - 26, 'ACTION QUEUED!', '#ffe270');
+            return true;
+          }
+        }
       }
 
       if (cmd.type === 'move') {
@@ -495,18 +510,18 @@
       const sk = this.heroSkills[team];
       if (sk.slash > 0) return false;
       const w = weaponDef || (NG.WEAPONS || []).find((x) => x.id === (hero.weaponId || 'saber')) || { damage: 48, range: 102, cooldown: 0.55, arc: 1.35 };
-      sk.slash = w.cooldown || 0.55;
+      sk.slash = Math.max(w.cooldown || 0.55, team === 1 ? 1.05 : 0);
 
       const ang = typeof aimAngle === 'number' ? aimAngle : hero.facing;
       hero.facing = ang;
       const stats = (team === 0 && this.modifiers.heroStats) || { martial: 5 };
       const gallopBonus = hero.currentSpeed > 95 ? 1.45 : 1.0;
       const riposteMult = hero.counterBonusTimer > 0 ? 2.4 : 1.0;
-      const empMult = (hero.imperialBuffTimer > 0 ? 1.4 : 1.0) * (team === 1 ? 1.25 : 1.0);
+      const empMult = (hero.imperialBuffTimer > 0 ? 1.4 : 1.0) * (team === 1 ? 0.72 : 1.0);
       const dmg = Math.round((w.damage + stats.martial * 6) * gallopBonus * riposteMult * empMult);
       if (hero.counterBonusTimer > 0) hero.counterBonusTimer = 0;
 
-      this.slashArcs.push({ x: hero.x, y: hero.y, angle: ang, life: 0.28, maxLife: 0.28, team, heavy: !!w.heavy });
+      this.slashArcs.push({ id: ++this.slashSeq, x: hero.x, y: hero.y, angle: ang, life: 0.28, maxLife: 0.28, team, heavy: !!w.heavy });
       if (NG.sound && NG.sound.playSaberSlash) NG.sound.playSaberSlash();
 
       let hits = 0;
@@ -533,12 +548,12 @@
       const sk = this.heroSkills[team];
       if (sk.pistol > 0) return false;
       const w = weaponDef || (NG.WEAPONS || []).find((x) => x.id === (hero.weaponId || 'dualpistol')) || { damage: 64, cooldown: 0.9, projSpeed: 920, range: 360 };
-      sk.pistol = w.cooldown || 0.9;
+      sk.pistol = Math.max(w.cooldown || 0.9, team === 1 ? 1.45 : 0);
 
       const ang = Math.atan2(ty - hero.y, tx - hero.x);
       hero.facing = ang;
       const stats = (team === 0 && this.modifiers.heroStats) || { martial: 5, tactics: 5 };
-      const empMult = (hero.imperialBuffTimer > 0 ? 1.35 : 1.0) * (team === 1 ? 1.25 : 1.0);
+      const empMult = (hero.imperialBuffTimer > 0 ? 1.35 : 1.0) * (team === 1 ? 0.72 : 1.0);
       const dmg = Math.round((w.damage + stats.tactics * 5 + stats.martial * 2) * empMult);
       const spd = (w.projSpeed || 920) * (hero.imperialBuffTimer > 0 ? 1.2 : 1.0);
 
@@ -727,7 +742,7 @@
       hero.facing = ang;
 
       const stats = (team === 0 && this.modifiers.heroStats) || { tactics: 6 };
-      const dmg = Math.round((44 + (stats.tactics || 5) * 4) * (team === 1 ? 1.15 : 1.0));
+      const dmg = Math.round((44 + (stats.tactics || 5) * 4) * (team === 1 ? 0.68 : 1.0));
       const spd = 760;
 
       for (let i = -2; i <= 2; i++) {
@@ -788,12 +803,12 @@
         hero.y = targetY;
       }
 
-      this.slashArcs.push({ x: hero.x, y: hero.y, angle: ang, life: 0.42, maxLife: 0.42, team, heavy: true });
+      this.slashArcs.push({ id: ++this.slashSeq, x: hero.x, y: hero.y, angle: ang, life: 0.42, maxLife: 0.42, team, heavy: true });
       this._spawnSparks(startX, startY, '#ffe270', 10);
       this._spawnSparks(hero.x, hero.y, '#ffe270', 14);
 
       const stats = (team === 0 && this.modifiers.heroStats) || { martial: 6 };
-      const dmg = Math.round((95 + (stats.martial || 5) * 7) * (team === 1 ? 1.18 : 1.0));
+      const dmg = Math.round((95 + (stats.martial || 5) * 7) * (team === 1 ? 0.65 : 1.0));
       const midX = (startX + hero.x) * 0.5;
       const midY = (startY + hero.y) * 0.5;
 
@@ -934,6 +949,14 @@
       } else if (this.hotseat.phase === 'planning_p2') {
         this.hotseat.phase = 'executing';
         this.hotseat.execTimer = this.hotseat.execDuration;
+        [0, 1].forEach((t) => {
+          const h = this.getHero(t);
+          if (h && h.queuedHotseatCmd) {
+            const q = h.queuedHotseatCmd;
+            h.queuedHotseatCmd = null;
+            this.issueCommand(t, q);
+          }
+        });
         if (NG.sound) NG.sound.playOrder();
       }
     }
@@ -1406,7 +1429,7 @@
           } else if (act === 'grenade') {
             this.performHeroGrenade(u.team, target.x, target.y);
           }
-          u.aiSpecialCooldown = u.isBonaparte ? (u.hp < u.maxHp * 0.5 ? 3.8 : 5.0) : 6.2;
+          u.aiSpecialCooldown = u.isBonaparte ? (u.hp < u.maxHp * 0.5 ? 4.8 : 5.8) : 6.5;
         }
         return;
       }
@@ -1721,23 +1744,37 @@
     _updateProjectiles(dt) {
       for (let i = this.projectiles.length - 1; i >= 0; i--) {
         const p = this.projectiles[i];
+        const prevX = p.x;
+        const prevY = p.y;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.life -= dt;
 
         if (p.type === 'grenade') {
-          if (p.life <= 0 || p.x < 0 || p.x > this.map.width || p.y < 0 || p.y > this.map.height) {
+          const fuseElapsed = (p.maxLife || 0.72) - p.life;
+          let directHit = false;
+          if (fuseElapsed >= 0.12) {
+            for (const u of this.units) {
+              if (u.team === p.team || u.state === 'destroyed') continue;
+              if (pointToSegmentDist(u.x, u.y, prevX, prevY, p.x, p.y) <= 28) {
+                directHit = true;
+                break;
+              }
+            }
+          }
+          if (directHit || p.life <= 0 || p.x < 0 || p.x > this.map.width || p.y < 0 || p.y > this.map.height) {
             this._detonateGrenade(p);
             this.projectiles.splice(i, 1);
           }
           continue;
         }
 
-        // Check unit collision
+        // Continuous swept segment collision so fast Baker Rifle & Twin Pistol rounds never tunnel past targets
         let hit = false;
         for (const u of this.units) {
           if (u.team === p.team || u.state === 'destroyed') continue;
-          if (dist(p.x, p.y, u.x, u.y) <= (u.formation === 'skirmish' ? 22 : 28)) {
+          const hitR = u.isHero ? 28 : (u.formation === 'skirmish' ? 22 : 28);
+          if (pointToSegmentDist(u.x, u.y, prevX, prevY, p.x, p.y) <= hitR) {
             const form = NG.FORMATIONS[u.formation] || NG.FORMATIONS.line;
             const mods = u.team === 0 ? this.modifiers : {};
             let dmg = p.dmg * (form.artilleryVuln || 1);
@@ -1862,11 +1899,14 @@
 
       if (target.hp <= 0) {
         if (target.isHero) {
-          if (this.isPureDuel) {
+          const hasHealthyAllies = this.units.some(
+            (u) => u.team === target.team && !u.isHero && u.state !== 'destroyed' && u.state !== 'routing'
+          );
+          if (this.isPureDuel || this.isDuelFocus || !hasHealthyAllies) {
             if (target.team === 1) this.enemyCommanderDefeated = true;
             target.state = 'destroyed';
             target.manpower = 0;
-            this.addFloatingText(target.x, target.y - 34, 'DUEL CONCLUDED!', '#ffd866');
+            this.addFloatingText(target.x, target.y - 34, target.team === 0 ? 'HERO FALLEN!' : 'DUEL CONCLUDED!', '#ffd866');
             return;
           }
           if (target.team === 0) {
@@ -1911,6 +1951,9 @@
     }
 
     _updateParticles(dt) {
+      if (this.particles.length > 140) {
+        this.particles.splice(0, this.particles.length - 140);
+      }
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const pt = this.particles[i];
         pt.x += pt.vx * dt;
@@ -2066,9 +2109,15 @@
         return;
       }
 
-      if (this.isDuelFocus && this.enemyCommanderDefeated) {
-        this._finish(0, 'Rival Commander Defeated in Combat!');
-        return;
+      if (this.isDuelFocus) {
+        if (!hero1 || hero1.state === 'destroyed' || this.enemyCommanderDefeated) {
+          this._finish(0, 'Rival Commander Defeated in Combat!');
+          return;
+        }
+        if (!hero0 || hero0.state === 'destroyed') {
+          this._finish(1, 'Defeated in Hero Combat');
+          return;
+        }
       }
 
       const total0 = this.units.filter((u) => u.team === 0 && u.category !== 'commander');
@@ -2076,9 +2125,11 @@
       const alive0 = total0.filter((u) => u.state !== 'destroyed' && u.state !== 'routing');
       const alive1 = total1.filter((u) => u.state !== 'destroyed' && u.state !== 'routing');
 
-      if (total1.length > 0 && alive1.length === 0) {
+      if (!hero0 || hero0.state === 'destroyed') {
+        this._finish(1, 'Commander Fallen on the Field');
+      } else if (total1.length > 0 && alive1.length === 0 && (!hero1 || hero1.state === 'destroyed')) {
         this._finish(0, 'Enemy Army Shattered');
-      } else if (total0.length > 0 && alive0.length === 0) {
+      } else if (total0.length > 0 && alive0.length === 0 && !this.isDuelFocus) {
         this._finish(1, 'Your Army Was Overwhelmed');
       } else if (this.vp[0] >= 120) {
         this._finish(0, 'Decisive Battlefield Dominance');

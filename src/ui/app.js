@@ -252,6 +252,11 @@
 
       // Battle HUD Controls
       document.getElementById('btn-battle-retreat').onclick = () => {
+        this.keysPressed = {};
+        this.rightAimHeld = false;
+        this.tpsDragLook = null;
+        this.isPanning = false;
+        if (this.renderer) this.renderer.aiming = false;
         if (confirm('Withdraw from combat?')) {
           this.stopBattleLoop();
           if (this.engine && this.engine.mode === 'campaign') {
@@ -345,6 +350,25 @@
       });
       window.addEventListener('keyup', (e) => {
         this.keysPressed[e.key.toLowerCase()] = false;
+      });
+      window.addEventListener('blur', () => {
+        this.keysPressed = {};
+        this.rightAimHeld = false;
+        this.tpsDragLook = null;
+        this.isPanning = false;
+        if (this.renderer) this.renderer.aiming = false;
+        this._updateCrosshairVisibility();
+      });
+      window.addEventListener('mouseup', (e) => {
+        if (e.button === 2 && this.rightAimHeld) {
+          this.rightAimHeld = false;
+          if (this.renderer) this.renderer.aiming = false;
+          this._updateCrosshairVisibility();
+          this._renderBattleHUD();
+        }
+        this.tpsDragLook = null;
+        this.isPanning = false;
+        this.panStart = null;
       });
       window.addEventListener('resize', () => {
         if (this.renderer && this.renderer.resize) this.renderer.resize();
@@ -897,9 +921,9 @@
       const m = this.lobby.mode;
 
       if (m === 'hotseat') {
-        box.innerHTML = `<strong>Commanders' Table (2-Player Hotseat)</strong><p class="muted-sub" style="margin-top:4px;">Draft both armies below! In battle, each commander plans covert moves behind a privacy curtain, then both armies clash simultaneously for 12 seconds per turn.</p>`;
+        box.innerHTML = `<strong>Commanders' Table (2-Player Hotseat)</strong><p class="muted-sub" style="margin-top:4px;">Take turns behind the privacy curtain queuing each duel move &amp; weapon stance, then execute 12 seconds of simultaneous 3D combat!</p>`;
       } else if (m === 'skirmish') {
-        box.innerHTML = `<strong>Custom Battle vs AI General</strong><p class="muted-sub" style="margin-top:4px;">Configure both armies, pick any historical battlefield and weather, and fight the Coalition AI in real time.</p>`;
+        box.innerHTML = `<strong>Custom 3D Duel vs Champion AI</strong><p class="muted-sub" style="margin-top:4px;">Pick Pure 1-on-1 Duel or Autonomous Vanguard format, choose your hero persona &amp; rival boss, and fight with all 6 weapons unlocked.</p>`;
       } else if (m === 'broadcast') {
         box.innerHTML = `
           <strong>Cross-Tab Live Real-Time Arena</strong>
@@ -1223,7 +1247,7 @@
             type: 'commander_napoleon',
             name: 'Edmond Dantès (Monte Cristo)',
             uniformStyle: 'montecristo',
-            bossHp: 880,
+            bossHp: 960,
             weaponId: 'saber',
             marshalId: 'napoleon',
             isBonaparte: false
@@ -1375,6 +1399,12 @@
     },
 
     stopBattleLoop() {
+      this.keysPressed = {};
+      this.rightAimHeld = false;
+      this.tpsDragLook = null;
+      this.isPanning = false;
+      this.panStart = null;
+      if (this.renderer) this.renderer.aiming = false;
       if (this.animId) {
         cancelAnimationFrame(this.animId);
         this.animId = null;

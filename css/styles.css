@@ -676,11 +676,12 @@ html, body {
 /* ==================== LOBBY SCREEN ==================== */
 .lobby-layout {
   flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: 350px 1fr 1fr;
   gap: 16px;
   padding: 16px;
-  overflow: hidden;
+  overflow-y: auto;
   background: #0b1422;
 }
 
@@ -807,20 +808,18 @@ input[type="text"], textarea, select {
 .chat-input-row input { flex: 1; }
 
 .lobby-launch-bar {
-  margin-top: auto;
-  position: sticky;
-  bottom: -16px;
-  padding: 12px 0 4px;
-  background: linear-gradient(180deg, rgba(16, 28, 46, 0), rgba(16, 28, 46, 0.98) 28%);
+  margin-top: 12px;
+  padding: 8px 0 2px;
 }
 
 /* ==================== BATTLE SCREEN ==================== */
 .battle-hud-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 8px 14px;
+  gap: 8px 10px;
+  padding: 7px 12px;
   background: rgba(10, 17, 29, 0.96);
   border-bottom: 1px solid var(--border-gold);
   z-index: 5;
@@ -830,12 +829,20 @@ input[type="text"], textarea, select {
 .hud-left, .hud-right, .hud-center {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   min-width: 0;
 }
 
+.hud-left { flex: 0 1 auto; overflow: hidden; }
+.hud-left > div { min-width: 0; display: flex; align-items: center; gap: 6px; overflow: hidden; }
+.hud-center { flex: 1 1 auto; justify-content: center; overflow: hidden; }
+.hud-right { flex: 0 0 auto; }
+
 .hud-left strong {
   white-space: nowrap;
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .meter-track {
@@ -867,15 +874,16 @@ input[type="text"], textarea, select {
   color: var(--gold-bright);
 }
 
-.team-blue { color: #65a5ff; font-family: var(--font-display); font-size: 11.5px; white-space: nowrap; max-width: 124px; overflow: hidden; text-overflow: ellipsis; }
-.team-red  { color: #ff6e6e; font-family: var(--font-display); font-size: 11.5px; white-space: nowrap; max-width: 124px; overflow: hidden; text-overflow: ellipsis; }
+.team-blue { color: #65a5ff; font-family: var(--font-display); font-size: 11px; white-space: nowrap; max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
+.team-red  { color: #ff6e6e; font-family: var(--font-display); font-size: 11px; white-space: nowrap; max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
 
 .meter-track {
-  width: 76px;
+  width: 68px;
   height: 8px;
   background: rgba(255, 255, 255, 0.1);
   border-radius: 999px;
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .meter-fill { height: 100%; transition: width 0.25s ease; }
@@ -1196,6 +1204,14 @@ input[type="text"], textarea, select {
     grid-template-columns: 1fr;
     overflow-y: auto;
   }
+  .lobby-panel {
+    overflow-y: visible;
+  }
+  .battle-hud-top .hud-center {
+    order: 3;
+    flex-basis: 100%;
+    padding-top: 2px;
+  }
   .battle-hud-bottom { height: auto; }
 }
 
@@ -1235,10 +1251,10 @@ input[type="text"], textarea, select {
   pointer-events: none;
 }
 
-@media (max-width: 1040px) {
+@media (max-width: 1160px) {
   .boss-duel-bar {
-    top: 72px;
-    width: min(360px, 60vw);
+    top: 90px;
+    width: min(380px, 64vw);
   }
 }
 
