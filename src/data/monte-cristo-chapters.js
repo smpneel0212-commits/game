@@ -45,7 +45,7 @@
         { type: 'commander_napoleon', name: 'Edmond Dantès', marshalId: 'napoleon' }
       ],
       enemyRoster: [
-        { type: 'commander_coalition', name: 'Capt. of the Royal Dragoons' },
+        { type: 'commander_coalition', name: 'Capt. of the Royal Dragoons', bossHp: 750 },
         { type: 'gb_redcoats', name: 'Marseille Harbor Watch' },
         { type: 'gb_95th_rifles', name: 'Villefort’s Agents' }
       ],
@@ -95,7 +95,7 @@
         { type: 'fr_voltigeurs', name: 'Jacopo’s Corsican Smugglers' }
       ],
       enemyRoster: [
-        { type: 'commander_coalition', name: 'Governor of Château d’If' },
+        { type: 'commander_coalition', name: 'Governor of Château d’If', bossHp: 900 },
         { type: 'au_whitecoats', name: 'Fortress Bastion Guard' },
         { type: 'au_hungarian_grenadiers', name: 'If Island Elite' }
       ],
@@ -139,7 +139,7 @@
         { type: 'commander_napoleon', name: 'Count of Monte Cristo', marshalId: 'napoleon' }
       ],
       enemyRoster: [
-        { type: 'commander_coalition', name: 'Fernand Mondego (Morcerf)', bossHp: 780 }
+        { type: 'commander_coalition', name: 'Fernand Mondego (Morcerf)', bossHp: 1080 }
       ],
       victoryText: 'Mondego’s blade shatters against your Damascus steel! As he falls defeated, Mercédès watches in tears from the pines—knowing justice has finally been done.',
       defeatText: 'Mondego’s desperate lunge wounds you, yet his exposed treason still ruins his house forever.'
@@ -182,7 +182,7 @@
         { type: 'commander_napoleon', name: 'Count of Monte Cristo', marshalId: 'napoleon' }
       ],
       enemyRoster: [
-        { type: 'commander_napoleon', name: 'Emperor Napoleon Bonaparte', bossHp: 960, uniformStyle: 'emperor' }
+        { type: 'commander_napoleon', name: 'Emperor Napoleon Bonaparte', bossHp: 1350, uniformStyle: 'emperor', isBonaparte: true }
       ],
       victoryText: 'Steel rings across the Mediterranean cliffs! You unhorse the greatest conqueror of Europe in an unforgettable 1-on-1 duel—helping him back up in mutual respect before sailing toward new horizons with Haydée: "All human wisdom is contained in two words: Wait and Hope."',
       defeatText: 'Napoleon’s lightning cavalry saber overwhelms even Monte Cristo’s cunning! The Emperor salutes your unmatched skill before riding northward toward destiny.'

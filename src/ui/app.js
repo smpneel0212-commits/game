@@ -324,6 +324,23 @@
           this._dispatchBattleCommand(this._getActiveCommandTeam(), { type: 'hero_charge' });
         } else if (e.key.toLowerCase() === 'r') {
           this._dispatchBattleCommand(this._getActiveCommandTeam(), { type: 'hero_rally' });
+        } else if (e.key.toLowerCase() === 'z') {
+          const team = this._getActiveCommandTeam();
+          const aim = this._getTpsOrWorldAim();
+          this._dispatchBattleCommand(team, { type: 'hero_grapeshot', x: aim.x, y: aim.y });
+          this._renderBattleHUD();
+        } else if (e.key.toLowerCase() === 'x') {
+          const team = this._getActiveCommandTeam();
+          const hero = this.engine.getHero(team);
+          const aim = this._getTpsOrWorldAim();
+          const ang = document.pointerLockElement === document.getElementById('battle-canvas')
+            ? this.renderer.camYaw
+            : (hero ? Math.atan2(aim.y - hero.y, aim.x - hero.x) : 0);
+          this._dispatchBattleCommand(team, { type: 'hero_tempest', angle: ang });
+          this._renderBattleHUD();
+        } else if (e.key.toLowerCase() === 'c') {
+          this._dispatchBattleCommand(this._getActiveCommandTeam(), { type: 'hero_sun' });
+          this._renderBattleHUD();
         }
       });
       window.addEventListener('keyup', (e) => {
@@ -1124,9 +1141,10 @@
         type: 'commander_napoleon',
         name: isMC ? 'Edmond Dantès (Monte Cristo)' : 'Napoleon Bonaparte',
         uniformStyle: isMC ? 'montecristo' : 'emperor',
-        bossHp: isPure ? 840 : undefined,
+        bossHp: isPure ? 880 : undefined,
         weaponId: this.lobby.p1Weapon || 'saber',
-        marshalId: 'napoleon'
+        marshalId: 'napoleon',
+        isBonaparte: !isMC
       };
       const p2Hero = {
         type: 'commander_coalition',
@@ -1138,9 +1156,10 @@
               ? 'Fernand Mondego'
               : 'Coalition Commander',
         uniformStyle: rivalIsNap ? 'emperor' : (this.lobby.p2Rival === 'montecristo' ? 'montecristo' : 'emperor'),
-        bossHp: isPure ? 920 : undefined,
+        bossHp: isPure ? (rivalIsNap ? 1350 : 1080) : undefined,
         weaponId: 'saber',
-        marshalId: rivalIsNap ? 'napoleon' : 'ney'
+        marshalId: rivalIsNap ? 'napoleon' : 'ney',
+        isBonaparte: rivalIsNap
       };
 
       const p1List = isPure ? [p1Hero] : [p1Hero, ...this.lobby.p1Roster];
@@ -1204,9 +1223,10 @@
             type: 'commander_napoleon',
             name: 'Edmond Dantès (Monte Cristo)',
             uniformStyle: 'montecristo',
-            bossHp: 840,
+            bossHp: 880,
             weaponId: 'saber',
-            marshalId: 'napoleon'
+            marshalId: 'napoleon',
+            isBonaparte: false
           }
         ],
         enemyRoster: [
@@ -1214,9 +1234,10 @@
             type: 'commander_coalition',
             name: 'Napoleon Bonaparte (Emperor)',
             uniformStyle: 'emperor',
-            bossHp: 960,
+            bossHp: 1350,
             weaponId: 'saber',
-            marshalId: 'napoleon'
+            marshalId: 'napoleon',
+            isBonaparte: true
           }
         ]
       }, 0);
@@ -1671,7 +1692,14 @@
           const nmEl = document.getElementById('boss-name-label');
           const hpEl = document.getElementById('boss-hp-label');
           const fillEl = document.getElementById('boss-hp-fill');
-          if (nmEl) nmEl.textContent = `${boss.name.toUpperCase()}${boss.parrying ? ' • 🛡️ GUARDING' : ''}`;
+          if (nmEl) {
+            const stateTags = [];
+            if (boss.isBonaparte) stateTags.push('IMPERIAL SPECIALS');
+            if (boss.parrying) stateTags.push('🛡 GUARDING');
+            if (boss.aiWindup) stateTags.push(`⚠ ${boss.aiWindup.action.toUpperCase()}!`);
+            if (boss.imperialBuffTimer > 0) stateTags.push('☀ AURA');
+            nmEl.textContent = `${boss.name.toUpperCase()}${stateTags.length ? ' • ' + stateTags.join(' • ') : ''}`;
+          }
           if (hpEl) hpEl.textContent = boss.state === 'destroyed' ? 'DEFEATED!' : `${hp} / ${maxHp} HP`;
           if (fillEl) fillEl.style.width = `${pct}%`;
         } else {
@@ -1687,7 +1715,7 @@
         const hHp = Math.round((hero.hp / hero.maxHp) * 100);
         const hStam = Math.round(hero.stamina);
         const hasAllies = e.units.some((u) => u.team === activeTeam && !u.isHero && u.state !== 'destroyed');
-        const skillKey = `${activeTeam}|${hero.heroWoundedTimer > 0 ? 1 : 0}|${hasAllies ? 1 : 0}`;
+        const skillKey = `${activeTeam}|${hero.heroWoundedTimer > 0 ? 1 : 0}|${hasAllies ? 1 : 0}|${hero.isBonaparte ? 1 : 0}`;
         const weaponsList = NG.WEAPONS || [];
 
         if (this.lastHeroSkillKey !== skillKey) {
@@ -1714,6 +1742,11 @@
               <button class="hero-skill-btn" data-act="charge">[E] Call My Army</button>
               <button class="hero-skill-btn" data-act="rally">[R] Heal</button>
               <button class="hero-skill-btn" data-act="barrage">[Q] Artillery</button>
+              ${hero.isBonaparte ? `
+                <button class="hero-special-btn" data-act="grapeshot" title="5-round armor-piercing bronze cannon fan">🔥 [Z] Grapeshot</button>
+                <button class="hero-special-btn" data-act="tempest" title="Lightning horseback lunge & cleave">⚡ [X] Eagle Dash</button>
+                <button class="hero-special-btn" data-act="sun" title="Solar shockwave + heal + 7.5s Imperial Aura">☀ [C] Sun of Austerlitz</button>
+              ` : ''}
             </div>
           `;
 
@@ -1723,7 +1756,7 @@
               this._selectHeroWeapon(wBtn.dataset.wid);
               return;
             }
-            const btn = ev.target.closest('.hero-skill-btn');
+            const btn = ev.target.closest('.hero-skill-btn, .hero-special-btn');
             if (!btn || btn.disabled) return;
             const t = this._getActiveCommandTeam();
             const h = this.engine.getHero(t);
@@ -1752,6 +1785,13 @@
               this._dispatchBattleCommand(t, { type: 'hero_charge' });
             } else if (act === 'rally') {
               this._dispatchBattleCommand(t, { type: 'hero_rally' });
+            } else if (act === 'grapeshot') {
+              this._dispatchBattleCommand(t, { type: 'hero_grapeshot', x: aimX, y: aimY });
+            } else if (act === 'tempest') {
+              const ang = (nearE && h) ? Math.atan2(nearE.y - h.y, nearE.x - h.x) : (h ? h.facing : 0);
+              this._dispatchBattleCommand(t, { type: 'hero_tempest', angle: ang });
+            } else if (act === 'sun') {
+              this._dispatchBattleCommand(t, { type: 'hero_sun' });
             }
             this._renderBattleHUD();
           };
@@ -1767,13 +1807,11 @@
         if (stamFill) stamFill.style.width = `${hStam}%`;
         if (mountBadge) mountBadge.textContent = hero.mounted !== false ? 'Mounted' : 'On Foot';
         if (stanceBadge) {
-          if (hero.counterBonusTimer > 0) {
-            stanceBadge.innerHTML = '<span class="status-badge-riposte">⚡ 2.4x RIPOSTE READY</span>';
-          } else if (hero.parrying) {
-            stanceBadge.innerHTML = '<span class="status-badge-parry">🛡 PARRYING</span>';
-          } else {
-            stanceBadge.innerHTML = '';
-          }
+          const badges = [];
+          if (hero.imperialBuffTimer > 0) badges.push(`<span class="status-badge-aura">☀ IMPERIAL AURA (${Math.ceil(hero.imperialBuffTimer)}s)</span>`);
+          if (hero.counterBonusTimer > 0) badges.push('<span class="status-badge-riposte">⚡ 2.4x RIPOSTE</span>');
+          if (hero.parrying) badges.push('<span class="status-badge-parry">🛡 PARRYING</span>');
+          stanceBadge.innerHTML = badges.join(' ');
         }
 
         const activeWepId = hero.weaponId || this.heroWeapon || 'saber';
@@ -1790,10 +1828,13 @@
           jump: ['[Space] Leap', 0, false],
           charge: ['[E] Call My Army', sk.charge, !hasAllies],
           rally: ['[R] Heal', sk.rally, false],
-          barrage: ['[Q] Artillery', sk.barrage, !!e.isPureDuel]
+          barrage: ['[Q] Artillery', sk.barrage, !!e.isPureDuel],
+          grapeshot: ['🔥 [Z] Grapeshot', sk.grapeshot, !hero.isBonaparte],
+          tempest: ['⚡ [X] Eagle Dash', sk.tempest, !hero.isBonaparte],
+          sun: ['☀ [C] Sun of Austerlitz', sk.sun, !hero.isBonaparte]
         };
         Object.entries(mapBtns).forEach(([k, [lbl, cd, forceDisabled]]) => {
-          const b = heroHud.querySelector(`.hero-skill-btn[data-act="${k}"]`);
+          const b = heroHud.querySelector(`[data-act="${k}"]`);
           if (!b) return;
           const rem = Math.ceil(cd || 0);
           b.disabled = hero.heroWoundedTimer > 0 || rem > 0 || !!forceDisabled;

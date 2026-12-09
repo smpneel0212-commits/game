@@ -80,8 +80,8 @@
         1: { dx: 0, dy: 0, sprint: false }
       };
       this.heroSkills = {
-        0: { slash: 0, pistol: 0, barrage: 0, charge: 0, rally: 0 },
-        1: { slash: 0, pistol: 0, barrage: 0, charge: 0, rally: 0 }
+        0: { slash: 0, pistol: 0, barrage: 0, charge: 0, rally: 0, grapeshot: 0, tempest: 0, sun: 0 },
+        1: { slash: 0, pistol: 0, barrage: 0, charge: 0, rally: 0, grapeshot: 0, tempest: 0, sun: 0 }
       };
       this.slashArcs = [];
       this.targetMarkers = [];
@@ -127,19 +127,22 @@
 
         const vet = NG.campaign ? NG.campaign.getVeterancyRank(entry.xp || 0) : { mult: 1, label: 'Recruits', badge: '' };
         const heroStats = (team === 0 && def.category === 'commander' && mods.heroStats) ? mods.heroStats : null;
-        const hpScale = (entry.healthPct || 1.0) * (fBonus.hpMult || 1) * (def.category === 'cavalry' ? (mods.cavalryHpMult || 1) : 1) * vet.mult;
-        let maxHp = Math.round(def.hp * (def.manpower / 100 || 1) * 1.15);
+        const enemyBoost = team === 1 ? 1.32 : 1.0;
+        const hpScale = (entry.healthPct || 1.0) * (fBonus.hpMult || 1) * (def.category === 'cavalry' ? (mods.cavalryHpMult || 1) : 1) * vet.mult * enemyBoost;
+        let maxHp = Math.round(def.hp * (def.manpower / 100 || 1) * 1.15 * enemyBoost);
         if (def.category === 'commander') {
-          maxHp = entry.bossHp || Math.round(240 + (heroStats ? heroStats.martial * 18 + heroStats.willpower * 10 : 65));
-          if (this.isPureDuel && !entry.bossHp) {
-            maxHp = Math.max(maxHp, 680);
+          maxHp = entry.bossHp || (team === 1
+            ? (this.isPureDuel ? 1200 : 640)
+            : Math.round(280 + (heroStats ? heroStats.martial * 20 + heroStats.willpower * 12 : 85)));
+          if (this.isPureDuel && team === 0 && !entry.bossHp) {
+            maxHp = Math.max(maxHp, 760);
           }
         }
         const currentHp = def.category === 'commander' ? maxHp : Math.max(Math.round(maxHp * 0.45), Math.round(maxHp * hpScale));
         const maxManpower = Math.round(def.manpower * (fBonus.manpowerMult || 1));
 
         const baseMorale = clamp(
-          def.morale + (fBonus.moraleBonus || 0) + (mods.moraleFlat || 0) + (vet.mult > 1 ? 6 : 0),
+          def.morale + (fBonus.moraleBonus || 0) + (mods.moraleFlat || 0) + (vet.mult > 1 ? 6 : 0) + (team === 1 ? 10 : 0),
           45,
           100
         );
@@ -201,6 +204,14 @@
           leanAngle: 0,
           hoofTimer: 0,
           uniformStyle: entry.uniformStyle || (team === 0 && this.chapter?.uniformStyle) || 'emperor',
+          isBonaparte: entry.isBonaparte !== undefined
+            ? !!entry.isBonaparte
+            : ((entry.name || '').toLowerCase().includes('napoleon') || (entry.name || '').toLowerCase().includes('bonaparte') || (team === 0 && (!this.chapter || this.chapter.id < 100))),
+          imperialBuffTimer: 0,
+          aiParryTimer: 0,
+          aiParryCooldown: 1.5,
+          aiSpecialCooldown: 2.8,
+          aiWindup: null,
           def
         };
 
@@ -444,6 +455,18 @@
         return this.performHeroToggleSquare(team);
       }
 
+      if (cmd.type === 'hero_grapeshot') {
+        return this.performBonaparteGrapeshot(team, cmd.x, cmd.y);
+      }
+
+      if (cmd.type === 'hero_tempest') {
+        return this.performBonaparteTempest(team, cmd.angle);
+      }
+
+      if (cmd.type === 'hero_sun') {
+        return this.performBonaparteSun(team);
+      }
+
       return false;
     }
 
@@ -479,7 +502,8 @@
       const stats = (team === 0 && this.modifiers.heroStats) || { martial: 5 };
       const gallopBonus = hero.currentSpeed > 95 ? 1.45 : 1.0;
       const riposteMult = hero.counterBonusTimer > 0 ? 2.4 : 1.0;
-      const dmg = Math.round((w.damage + stats.martial * 6) * gallopBonus * riposteMult);
+      const empMult = (hero.imperialBuffTimer > 0 ? 1.4 : 1.0) * (team === 1 ? 1.25 : 1.0);
+      const dmg = Math.round((w.damage + stats.martial * 6) * gallopBonus * riposteMult * empMult);
       if (hero.counterBonusTimer > 0) hero.counterBonusTimer = 0;
 
       this.slashArcs.push({ x: hero.x, y: hero.y, angle: ang, life: 0.28, maxLife: 0.28, team, heavy: !!w.heavy });
@@ -514,8 +538,9 @@
       const ang = Math.atan2(ty - hero.y, tx - hero.x);
       hero.facing = ang;
       const stats = (team === 0 && this.modifiers.heroStats) || { martial: 5, tactics: 5 };
-      const dmg = Math.round(w.damage + stats.tactics * 5 + stats.martial * 2);
-      const spd = w.projSpeed || 920;
+      const empMult = (hero.imperialBuffTimer > 0 ? 1.35 : 1.0) * (team === 1 ? 1.25 : 1.0);
+      const dmg = Math.round((w.damage + stats.tactics * 5 + stats.martial * 2) * empMult);
+      const spd = (w.projSpeed || 920) * (hero.imperialBuffTimer > 0 ? 1.2 : 1.0);
 
       this.projectiles.push({
         type: 'pistol',
@@ -689,6 +714,155 @@
       return true;
     }
 
+    performBonaparteGrapeshot(team, tx, ty) {
+      const hero = this.getHero(team);
+      if (!hero || hero.state === 'destroyed' || hero.heroWoundedTimer > 0 || !hero.isBonaparte) return false;
+      const sk = this.heroSkills[team];
+      if (sk.grapeshot > 0) return false;
+      sk.grapeshot = 8;
+
+      const ang = (typeof tx === 'number' && typeof ty === 'number')
+        ? Math.atan2(ty - hero.y, tx - hero.x)
+        : hero.facing;
+      hero.facing = ang;
+
+      const stats = (team === 0 && this.modifiers.heroStats) || { tactics: 6 };
+      const dmg = Math.round((44 + (stats.tactics || 5) * 4) * (team === 1 ? 1.15 : 1.0));
+      const spd = 760;
+
+      for (let i = -2; i <= 2; i++) {
+        const a = ang + i * 0.11;
+        this.projectiles.push({
+          type: 'grapeshot',
+          team,
+          sourceId: hero.id,
+          x: hero.x + Math.cos(a) * 18,
+          y: hero.y + Math.sin(a) * 18,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          life: 0.72,
+          dmg,
+          armorPiercing: true,
+          bounced: false
+        });
+      }
+
+      for (let k = 0; k < 6; k++) {
+        this.particles.push({
+          type: 'smoke',
+          x: hero.x + Math.cos(ang) * 20,
+          y: hero.y + Math.sin(ang) * 20,
+          vx: Math.cos(ang + (Math.random() - 0.5) * 0.5) * 55,
+          vy: Math.sin(ang + (Math.random() - 0.5) * 0.5) * 55,
+          r: 8,
+          life: 1.0,
+          maxLife: 1.0,
+          color: 'rgba(255, 198, 120, 0.85)'
+        });
+      }
+      this.addFloatingText(hero.x, hero.y - 36, 'WHIFF OF GRAPESHOT!', '#ffb84d');
+      this.logEvent(`${hero.name} unleashes a blistering Whiff of Grapeshot!`);
+      if (NG.sound) NG.sound.playCannon(true);
+      return true;
+    }
+
+    performBonaparteTempest(team, aimAngle) {
+      const hero = this.getHero(team);
+      if (!hero || hero.state === 'destroyed' || hero.heroWoundedTimer > 0 || !hero.isBonaparte) return false;
+      const sk = this.heroSkills[team];
+      if (sk.tempest > 0) return false;
+      sk.tempest = 9;
+
+      const ang = typeof aimAngle === 'number' ? aimAngle : hero.facing;
+      hero.facing = ang;
+
+      // Dash lunge along facing direction
+      const stepDist = 115;
+      const targetX = clamp(hero.x + Math.cos(ang) * stepDist, 45, this.map.width - 45);
+      const targetY = clamp(hero.y + Math.sin(ang) * stepDist, 45, this.map.height - 45);
+      const riv = this.getRiverState(targetX, targetY);
+      const startX = hero.x;
+      const startY = hero.y;
+      if (!riv.blocked) {
+        hero.x = targetX;
+        hero.y = targetY;
+      }
+
+      this.slashArcs.push({ x: hero.x, y: hero.y, angle: ang, life: 0.42, maxLife: 0.42, team, heavy: true });
+      this._spawnSparks(startX, startY, '#ffe270', 10);
+      this._spawnSparks(hero.x, hero.y, '#ffe270', 14);
+
+      const stats = (team === 0 && this.modifiers.heroStats) || { martial: 6 };
+      const dmg = Math.round((95 + (stats.martial || 5) * 7) * (team === 1 ? 1.18 : 1.0));
+      const midX = (startX + hero.x) * 0.5;
+      const midY = (startY + hero.y) * 0.5;
+
+      for (const e of this.units) {
+        if (e.team === team || e.state === 'destroyed') continue;
+        if (dist(e.x, e.y, hero.x, hero.y) <= 125 || dist(e.x, e.y, midX, midY) <= 105) {
+          this._applyDamage(e, dmg, 26, hero, 'EAGLE TEMPEST!');
+          const pushAng = Math.atan2(e.y - hero.y, e.x - hero.x);
+          const px = clamp(e.x + Math.cos(pushAng) * 42, 42, this.map.width - 42);
+          const py = clamp(e.y + Math.sin(pushAng) * 42, 42, this.map.height - 42);
+          if (!this.getRiverState(px, py).blocked) {
+            e.x = px;
+            e.y = py;
+          }
+        }
+      }
+
+      this.addFloatingText(hero.x, hero.y - 38, 'IMPERIAL EAGLE DASH!', '#ffe270');
+      this.logEvent(`${hero.name} tears through combat with Imperial Eagle Dash!`);
+      if (NG.sound && NG.sound.playSaberSlash) NG.sound.playSaberSlash();
+      if (NG.sound && NG.sound.playHorseWhinny) NG.sound.playHorseWhinny();
+      return true;
+    }
+
+    performBonaparteSun(team) {
+      const hero = this.getHero(team);
+      if (!hero || hero.state === 'destroyed' || hero.heroWoundedTimer > 0 || !hero.isBonaparte) return false;
+      const sk = this.heroSkills[team];
+      if (sk.sun > 0) return false;
+      sk.sun = 14;
+
+      hero.hp = Math.min(hero.maxHp, hero.hp + Math.round(hero.maxHp * 0.16) + 90);
+      hero.stamina = 100;
+      hero.imperialBuffTimer = 7.5;
+
+      this.particles.push({
+        type: 'sunburst',
+        x: hero.x,
+        y: hero.y,
+        vx: 0,
+        vy: 0,
+        r: 22,
+        life: 0.75,
+        maxLife: 0.75,
+        color: '#ffe066'
+      });
+      this._spawnSparks(hero.x, hero.y, '#ffe875', 18);
+
+      const dmg = Math.round(78 * (team === 1 ? 1.15 : 1.0));
+      for (const e of this.units) {
+        if (e.team === team || e.state === 'destroyed') continue;
+        if (dist(e.x, e.y, hero.x, hero.y) <= 225) {
+          this._applyDamage(e, dmg, 30, hero, 'SUN OF AUSTERLITZ!');
+          const backAng = Math.atan2(e.y - hero.y, e.x - hero.x);
+          const bx = clamp(e.x + Math.cos(backAng) * 52, 42, this.map.width - 42);
+          const by = clamp(e.y + Math.sin(backAng) * 52, 42, this.map.height - 42);
+          if (!this.getRiverState(bx, by).blocked) {
+            e.x = bx;
+            e.y = by;
+          }
+        }
+      }
+
+      this.addFloatingText(hero.x, hero.y - 42, '☀ SUN OF AUSTERLITZ! ☀', '#fff08a');
+      this.logEvent(`${hero.name} invokes the Sun of Austerlitz — golden radiance empowers the Emperor!`);
+      if (NG.sound && NG.sound.playBugleCharge) NG.sound.playBugleCharge();
+      return true;
+    }
+
     triggerMarshalAbility(team, marshalId, sourceUnitId) {
       const m = NG.MARSHALS[marshalId];
       if (!m) return false;
@@ -821,7 +995,7 @@
       if (this.mode === 'campaign' || this.mode === 'skirmish') {
         this.aiTimer -= simDt;
         if (this.aiTimer <= 0) {
-          this.aiTimer = 0.85;
+          this.aiTimer = 0.45;
           this._updateAI(0);
           this._updateAI(1);
         }
@@ -829,7 +1003,7 @@
         // In PvP Hero Duel, any allied support troops still act autonomously!
         this.aiTimer -= simDt;
         if (this.aiTimer <= 0) {
-          this.aiTimer = 0.85;
+          this.aiTimer = 0.45;
           this._updateAI(0);
           this._updateAI(1);
         }
@@ -934,6 +1108,13 @@
         if (u.meleeTimer > 0) u.meleeTimer = Math.max(0, u.meleeTimer - dt);
         if (u.counterBonusTimer > 0) u.counterBonusTimer = Math.max(0, u.counterBonusTimer - dt);
         if (u.parryFeedbackTimer > 0) u.parryFeedbackTimer = Math.max(0, u.parryFeedbackTimer - dt);
+        if (u.imperialBuffTimer > 0) u.imperialBuffTimer = Math.max(0, u.imperialBuffTimer - dt);
+        if (u.aiParryCooldown > 0) u.aiParryCooldown = Math.max(0, u.aiParryCooldown - dt);
+        if (u.aiSpecialCooldown > 0) u.aiSpecialCooldown = Math.max(0, u.aiSpecialCooldown - dt);
+        if (u.aiParryTimer > 0) {
+          u.aiParryTimer = Math.max(0, u.aiParryTimer - dt);
+          if (u.aiParryTimer === 0) u.parrying = false;
+        }
         if (u.heroWoundedTimer > 0) {
           u.heroWoundedTimer = Math.max(0, u.heroWoundedTimer - dt);
           if (u.heroWoundedTimer === 0) {
@@ -970,7 +1151,7 @@
             const nx = hIn.dx / len;
             const ny = hIn.dy / len;
             const sprinting = hIn.sprint && u.stamina > 6 && !u.aiming;
-            const baseHeroSpd = (u.mounted ? 118 : 80) * (u.aiming || u.parrying ? 0.58 : 1.0);
+            const baseHeroSpd = (u.mounted ? 118 : 80) * (u.aiming || u.parrying ? 0.58 : 1.0) * (u.imperialBuffTimer > 0 ? 1.35 : 1.0);
             const targetSpd = baseHeroSpd * (sprinting ? 1.54 : 1.0);
             const targetAngle = Math.atan2(ny, nx);
             if (!u.aiming) {
@@ -1034,6 +1215,12 @@
               u.x = clamp(u.x + u.vx * dt, 38, this.map.width - 38);
               u.y = clamp(u.y + u.vy * dt, 38, this.map.height - 38);
             }
+          }
+
+          // Smart High-Speed AI Duel Brain for Enemy Rival / Boss Napoleon!
+          if (u.team === 1 && (this.mode === 'campaign' || this.mode === 'skirmish')) {
+            this._updateBossDuelAI(u, dt);
+            continue;
           }
         }
 
@@ -1178,6 +1365,113 @@
       }
     }
 
+    _updateBossDuelAI(u, dt) {
+      const target = this.getHero(0) || this.units.find((e) => e.team === 0 && e.state !== 'destroyed');
+      if (!target || target.state === 'destroyed') {
+        u.vx *= 0.85;
+        u.vy *= 0.85;
+        u.currentSpeed = Math.hypot(u.vx, u.vy);
+        return;
+      }
+
+      const d = dist(u.x, u.y, target.x, target.y);
+      const angToTarget = Math.atan2(target.y - u.y, target.x - u.x);
+      u.facing += clamp(angleDiff(u.facing, angToTarget), -6.5 * dt, 6.5 * dt);
+      u.morale = 100;
+
+      // Dodge incoming grenades by leaping on horseback!
+      if (u.jumpY <= 0.1) {
+        const nearBomb = this.projectiles.find((p) => p.type === 'grenade' && p.team !== u.team && dist(p.x, p.y, u.x, u.y) < 105);
+        if (nearBomb && u.stamina >= 15) {
+          u.jumpVz = 48;
+          u.stamina -= 12;
+        }
+      }
+
+      // Execute active telegraphed special power windup
+      if (u.aiWindup) {
+        u.aiWindup.timer -= dt;
+        u.vx *= 0.82;
+        u.vy *= 0.82;
+        u.currentSpeed = Math.hypot(u.vx, u.vy);
+        if (u.aiWindup.timer <= 0) {
+          const act = u.aiWindup.action;
+          u.aiWindup = null;
+          if (act === 'grapeshot') {
+            this.performBonaparteGrapeshot(u.team, target.x + target.vx * 0.18, target.y + target.vy * 0.18);
+          } else if (act === 'tempest') {
+            this.performBonaparteTempest(u.team, angToTarget);
+          } else if (act === 'sun') {
+            this.performBonaparteSun(u.team);
+          } else if (act === 'grenade') {
+            this.performHeroGrenade(u.team, target.x, target.y);
+          }
+          u.aiSpecialCooldown = u.isBonaparte ? (u.hp < u.maxHp * 0.5 ? 3.8 : 5.0) : 6.2;
+        }
+        return;
+      }
+
+      // Active Boss Parry Stance in close quarters
+      if (d <= 95 && !u.parrying && u.aiParryCooldown <= 0 && Math.random() < 1.8 * dt) {
+        u.parrying = true;
+        u.aiParryTimer = 0.65;
+        u.aiParryCooldown = 4.2;
+        this.addFloatingText(u.x, u.y - 30, 'GUARD UP!', '#8ce4ff');
+      }
+
+      // High-speed pursuit & circling footwork
+      const desiredRange = d > 130 ? 52 : 68;
+      const moveAng = d > desiredRange
+        ? angToTarget + Math.sin(this.time * 1.4) * 0.25
+        : angToTarget + Math.PI * 0.45 * (Math.sin(this.time * 0.7) >= 0 ? 1 : -1);
+      const spd = (u.mounted !== false ? 124 : 84) * (u.parrying ? 0.55 : 1.0) * (u.imperialBuffTimer > 0 ? 1.35 : 1.0);
+      const nx = clamp(u.x + Math.cos(moveAng) * spd * dt, 42, this.map.width - 42);
+      const ny = clamp(u.y + Math.sin(moveAng) * spd * dt, 42, this.map.height - 42);
+      if (!this.getRiverState(nx, ny).blocked) {
+        u.vx = (nx - u.x) / Math.max(0.001, dt);
+        u.vy = (ny - u.y) / Math.max(0.001, dt);
+        u.x = nx;
+        u.y = ny;
+        u.currentSpeed = Math.hypot(u.vx, u.vy);
+        u.state = u.currentSpeed > 95 ? 'charging' : 'moving';
+      }
+
+      // Trigger Telegraphed Boss Special Powers!
+      const sk = this.heroSkills[u.team] || {};
+      if (u.aiSpecialCooldown <= 0 && (d <= 360 || this.isPureDuel)) {
+        if (u.isBonaparte) {
+          if (u.hp < u.maxHp * 0.75 && (sk.sun || 0) <= 0) {
+            u.aiWindup = { action: 'sun', timer: 0.55 };
+            this.addFloatingText(u.x, u.y - 42, '☀ SUN OF AUSTERLITZ CHARGING!', '#ffe875');
+            return;
+          }
+          if (d >= 105 && d <= 285 && (sk.tempest || 0) <= 0) {
+            u.aiWindup = { action: 'tempest', timer: 0.48 };
+            this.addFloatingText(u.x, u.y - 42, '⚡ EAGLE DASH INCOMING!', '#ffb84d');
+            return;
+          }
+          if ((sk.grapeshot || 0) <= 0 && d <= 340) {
+            u.aiWindup = { action: 'grapeshot', timer: 0.52 };
+            this.addFloatingText(u.x, u.y - 42, '⚠ GRAPESHOT VOLLEY!', '#ff8040');
+            return;
+          }
+        } else if (d >= 110 && d <= 310 && (sk.pistol || 0) <= 0) {
+          u.aiWindup = { action: 'grenade', timer: 0.5 };
+          this.addFloatingText(u.x, u.y - 40, '⚠ INCOMING GRENADE!', '#ff8040');
+          return;
+        }
+      }
+
+      // Regular close saber / ranged leading gunshots
+      if (!u.parrying) {
+        if (d <= 92 && (sk.slash || 0) <= 0) {
+          this.performHeroSlash(u.team, angToTarget);
+        } else if (d > 92 && d <= 360 && (sk.pistol || 0) <= 0) {
+          this.performHeroPistol(u.team, target.x + (target.vx || 0) * 0.16, target.y + (target.vy || 0) * 0.16);
+        }
+      }
+    }
+
     _checkMeleeForUnit(u, dt) {
       let nearestEnemy = null;
       let nearestD = 42;
@@ -1236,7 +1530,9 @@
 
       const hpFactor = clamp(0.35 + 0.65 * (u.hp / u.maxHp), 0.35, 1.0);
       const defFactor = Math.max(8, nearestEnemy.def.meleeDefense * (this.activeBuffs[nearestEnemy.team].davout ? 1.35 : 1));
-      const dmg = Math.max(4, Math.round((atk * hpFactor * 1.15) / (1 + defFactor * 0.032)));
+      const enemyDmgBoost = u.team === 1 ? 1.35 : 1.0;
+      const impBoost = u.imperialBuffTimer > 0 ? 1.35 : 1.0;
+      const dmg = Math.max(4, Math.round((atk * hpFactor * 1.15 * enemyDmgBoost * impBoost) / (1 + defFactor * 0.032)));
 
       // Flank check
       const angToTarget = Math.atan2(nearestEnemy.y - u.y, nearestEnemy.x - u.x);
@@ -1288,6 +1584,7 @@
       const form = NG.FORMATIONS[u.formation] || NG.FORMATIONS.line;
       let reload = u.def.reloadTime * (form.reloadMult || 1);
       if (this.weather === 'rain') reload *= 1.18;
+      if (u.team === 1) reload *= 0.78;
       if (u.category === 'artillery') {
         reload *= (fBonus.artilleryReloadMult || 1) * (mods.artilleryReloadMult || 1);
         if (this.activeBuffs[u.team].berthier) reload *= 0.72;
@@ -1331,10 +1628,11 @@
       if (target.elevation > u.elevation) reduction += 0.12;
       dmg *= clamp(1 - reduction, 0.25, 1.2);
 
-      // Flank bonus
+      // Flank bonus & stronger enemy firepower
       const flankDot = Math.cos(angleDiff(target.facing, aimAngle));
       const isFlanked = flankDot > 0.25;
-      const finalDmg = Math.max(3, Math.round(dmg * (isFlanked ? 1.35 : 1.0)));
+      const enemyFireMult = u.team === 1 ? 1.35 : 1.0;
+      const finalDmg = Math.max(3, Math.round(dmg * enemyFireMult * (isFlanked ? 1.35 : 1.0)));
       const moraleHit = (finalDmg * 0.28) + (isFlanked ? 8 : 0);
 
       this._applyDamage(target, finalDmg, moraleHit, u, isFlanked ? 'ENFILADE!' : null);
@@ -1448,8 +1746,8 @@
             if (this.isInForest(u.x, u.y)) dmg *= 0.72;
             const source = this.units.find((s) => s.id === p.sourceId);
 
-            this._applyDamage(u, Math.max(4, Math.round(dmg)), p.type === 'canister' ? 9 : 12, source, u.formation === 'square' ? 'SQUARE SHELL-SHOCK!' : null);
-            this._spawnSparks(p.x, p.y, '#7a5e44', 5);
+            this._applyDamage(u, Math.max(4, Math.round(dmg)), p.type === 'canister' ? 9 : 12, source, p.type === 'grapeshot' ? 'GRAPESHOT!' : (u.formation === 'square' ? 'SQUARE SHELL-SHOCK!' : null));
+            this._spawnSparks(p.x, p.y, p.type === 'grapeshot' ? '#ff9d42' : '#7a5e44', p.type === 'grapeshot' ? 9 : 5);
             this.decals.push({ x: p.x, y: p.y, r: p.type === 'canister' ? 4 : 8, alpha: 0.45 });
             if (this.decals.length > 90) this.decals.shift();
 
@@ -1525,8 +1823,9 @@
     _applyDamage(target, dmg, moraleShock, attacker, bannerText) {
       if (target.state === 'destroyed') return;
 
-      // Timed Parry Guard for Hero Melee Strategy!
-      if (target.isHero && target.parrying && (!attacker || attacker.category !== 'artillery')) {
+      // Timed Parry Guard for Hero Melee Strategy (pierced by artillery, grapeshot, grenades, or Sun blast)
+      const isUnparryable = bannerText === 'GRAPESHOT!' || bannerText === 'GRENADE BLAST!' || bannerText === 'SUN OF AUSTERLITZ!' || (attacker && attacker.category === 'artillery');
+      if (target.isHero && target.parrying && !isUnparryable) {
         if (NG.sound && NG.sound.playSaberSlash) NG.sound.playSaberSlash();
         this._spawnSparks(target.x, target.y, '#8ce4ff', 10);
         target.counterBonusTimer = 2.8;
@@ -1716,34 +2015,7 @@
         }
 
         if (u.category === 'commander') {
-          // Player hero (team 0) is NEVER overridden by AI!
-          if (u.team === 0 && (this.mode === 'campaign' || this.mode === 'skirmish' || this.mode === 'p2p_host')) {
-            continue;
-          }
-          // Rival Boss Duelist AI: seeks out Player Hero 1-on-1 for intense personal dueling!
-          const pHero = this.getHero(1 - aiTeam);
-          if (pHero && pHero.state !== 'destroyed' && pHero.heroWoundedTimer <= 0) {
-            const dHero = dist(u.x, u.y, pHero.x, pHero.y);
-            if (dHero <= 480 || this.isPureDuel) {
-              u.targetX = pHero.x + Math.cos(this.time * 0.9) * 32;
-              u.targetY = pHero.y + Math.sin(this.time * 0.9) * 32;
-              if (dHero <= 88) {
-                this.performHeroSlash(aiTeam, Math.atan2(pHero.y - u.y, pHero.x - u.x));
-              } else if (dHero <= 260 && Math.random() < 0.4) {
-                this.performHeroPistol(aiTeam, pHero.x, pHero.y);
-              }
-              continue;
-            }
-          }
-          const avg = myUnits.filter((m) => m.category === 'infantry');
-          if (avg.length) {
-            const cx = avg.reduce((s, m) => s + m.x, 0) / avg.length + (aiTeam === 1 ? 110 : -110);
-            const cy = avg.reduce((s, m) => s + m.y, 0) / avg.length;
-            if (dist(u.x, u.y, cx, cy) > 85) {
-              u.targetX = clamp(cx, 80, this.map.width - 80);
-              u.targetY = clamp(cy, 80, this.map.height - 80);
-            }
-          }
+          // Player hero (team 0) & Rival Duelist Boss (handled per-frame in _updateBossDuelAI)
           continue;
         }
 
@@ -1890,6 +2162,8 @@
           weaponId: u.weaponId || 'saber',
           parrying: !!u.parrying,
           aiming: !!u.aiming,
+          isBonaparte: !!u.isBonaparte,
+          imperialBuffTimer: u.imperialBuffTimer || 0,
           leanAngle: u.leanAngle || 0,
           currentSpeed: u.currentSpeed || 0,
           auraBuffed: u.auraBuffed,

@@ -1302,6 +1302,24 @@
         const gallopRate = spd > 100 ? 15 : 8.5;
         const bob = (spd > 8 && (u.jumpY || 0) <= 0.1) ? Math.abs(Math.sin(this.animTime * gallopRate)) * 0.9 : 0;
 
+        if (rig.aura) {
+          if (u.aiWindup) {
+            const wScale = 1.2 + Math.sin(this.animTime * 18) * 0.22;
+            rig.aura.scale.set(wScale, wScale, wScale);
+            rig.aura.material.color.setHex(0xff5a36);
+            rig.aura.material.opacity = 0.95;
+          } else if (u.imperialBuffTimer > 0) {
+            const bScale = 1.45 + Math.sin(this.animTime * 8) * 0.2;
+            rig.aura.scale.set(bScale, bScale, bScale);
+            rig.aura.material.color.setHex(0xffe875);
+            rig.aura.material.opacity = 0.92;
+          } else {
+            rig.aura.scale.set(1, 1, 1);
+            rig.aura.material.color.setHex(u.team === 0 ? 0xffd85e : 0xe55353);
+            rig.aura.material.opacity = 0.72;
+          }
+        }
+
         const isMounted = u.mounted !== false;
         rig.horseMeshes.forEach((hm) => { hm.visible = isMounted; });
         rig.riderGroup.position.y = isMounted ? 7.2 : 2.1;
@@ -1397,12 +1415,14 @@
           py = gy + 6 + Math.sin(prog * Math.PI) * 32;
         }
         pm.position.set(p.x, py, p.y);
-        pm.material.color.setHex(p.type === 'roundshot' || p.type === 'grenade' ? 0x202024 : 0xffe488);
-        const s = p.type === 'grenade' ? 1.85 : p.type === 'roundshot' ? 1.5 : 0.85;
+        pm.material.color.setHex(
+          p.type === 'grapeshot' ? 0xff8828 : (p.type === 'roundshot' || p.type === 'grenade' ? 0x202024 : 0xffe488)
+        );
+        const s = p.type === 'grenade' ? 1.85 : p.type === 'roundshot' ? 1.5 : p.type === 'grapeshot' ? 1.38 : 0.85;
         pm.scale.set(s, s, s);
-        if (p.type === 'pistol' && !activeFlash) {
+        if ((p.type === 'pistol' || p.type === 'grapeshot') && !activeFlash) {
           this.muzzleLight.position.set(p.x, py + 2, p.y);
-          this.muzzleLight.intensity = 3.2;
+          this.muzzleLight.intensity = p.type === 'grapeshot' ? 4.4 : 3.2;
           activeFlash = true;
         }
       });
@@ -1426,7 +1446,20 @@
         sm.visible = true;
         const gy = this.getTerrainY(pt.x, pt.y);
         const lifeRatio = Math.max(0.05, pt.life / pt.maxLife);
-        if (pt.type === 'fireball') {
+        if (pt.type === 'sunburst') {
+          sm.position.set(pt.x, gy + 12, pt.y);
+          const srad = 18 + (1 - lifeRatio) * 95;
+          sm.scale.set(srad, srad * 0.48, srad);
+          sm.material.color.set('#ffe066');
+          sm.material.emissive.set('#ffbb22');
+          sm.material.emissiveIntensity = lifeRatio * 2.6;
+          sm.material.opacity = lifeRatio * 0.62;
+          if (!activeFlash) {
+            this.muzzleLight.position.set(pt.x, gy + 32, pt.y);
+            this.muzzleLight.intensity = 6.5 * lifeRatio;
+            activeFlash = true;
+          }
+        } else if (pt.type === 'fireball') {
           sm.position.set(pt.x, gy + 8 + (1 - lifeRatio) * 10, pt.y);
           const brad = 10 + (1 - lifeRatio) * 38;
           sm.scale.set(brad, brad, brad);
