@@ -183,7 +183,14 @@
           aiReactTimer: 0,
           isHero: def.category === 'commander',
           heroWoundedTimer: 0,
-          mounted: def.category === 'commander' ? (team === 0 && this.chapter ? !!this.chapter.mounted : true) : def.category === 'cavalry',
+          mounted: def.category === 'commander' ? true : def.category === 'cavalry',
+          jumpY: 0,
+          jumpVz: 0,
+          aiming: false,
+          weaponMode: 'saber',
+          currentSpeed: 0,
+          leanAngle: 0,
+          hoofTimer: 0,
           uniformStyle: (team === 0 && this.chapter?.uniformStyle) || 'emperor',
           def
         };
@@ -344,15 +351,34 @@
         this.heroInput[team] = {
           dx: clamp(cmd.dx || 0, -1, 1),
           dy: clamp(cmd.dy || 0, -1, 1),
-          sprint: !!cmd.sprint
+          sprint: !!cmd.sprint,
+          aiming: !!cmd.aiming,
+          aimFacing: typeof cmd.aimFacing === 'number' ? cmd.aimFacing : null
         };
         const hero = this.getHero(team);
-        if (hero && (cmd.dx || cmd.dy)) {
-          hero.targetX = null;
-          hero.targetY = null;
-          hero.targetUnitId = null;
+        if (hero) {
+          hero.aiming = !!cmd.aiming;
+          if (typeof cmd.aimFacing === 'number' && cmd.aiming) {
+            hero.facing = cmd.aimFacing;
+          }
+          if (cmd.dx || cmd.dy) {
+            hero.targetX = null;
+            hero.targetY = null;
+            hero.targetUnitId = null;
+          }
         }
         return true;
+      }
+
+      if (cmd.type === 'hero_jump') {
+        const hero = this.getHero(team);
+        if (hero && hero.jumpY <= 0.1 && hero.stamina >= 12) {
+          hero.jumpVz = 48;
+          hero.stamina = Math.max(0, hero.stamina - 12);
+          if (NG.sound && NG.sound.playHorseWhinny) NG.sound.playHorseWhinny();
+          return true;
+        }
+        return false;
       }
 
       if (cmd.type === 'hero_slash') {
@@ -396,22 +422,23 @@
       const ang = typeof aimAngle === 'number' ? aimAngle : hero.facing;
       hero.facing = ang;
       const stats = (team === 0 && this.modifiers.heroStats) || { martial: 5 };
-      const dmg = Math.round(38 + stats.martial * 6);
+      const gallopBonus = hero.currentSpeed > 95 ? 1.45 : 1.0;
+      const dmg = Math.round((42 + stats.martial * 6) * gallopBonus);
 
-      this.slashArcs.push({ x: hero.x, y: hero.y, angle: ang, life: 0.24, maxLife: 0.24, team });
+      this.slashArcs.push({ x: hero.x, y: hero.y, angle: ang, life: 0.26, maxLife: 0.26, team });
       if (NG.sound && NG.sound.playSaberSlash) NG.sound.playSaberSlash();
 
       let hits = 0;
       for (const e of this.units) {
         if (e.team === team || e.state === 'destroyed') continue;
         const d = dist(hero.x, hero.y, e.x, e.y);
-        if (d <= 92) {
+        if (d <= 98) {
           const diff = Math.abs(angleDiff(ang, Math.atan2(e.y - hero.y, e.x - hero.x)));
-          if (diff <= 1.25 || d <= 40) {
-            this._applyDamage(e, dmg, 10, hero, e.isHero ? 'HERO DUEL!' : 'SABER STRIKE!');
-            this._spawnSparks(e.x, e.y, '#ffd866', 6);
+          if (diff <= 1.3 || d <= 42) {
+            this._applyDamage(e, dmg, 12, hero, e.isHero ? 'HERO DUEL!' : gallopBonus > 1.1 ? 'GALLOP CLEAVE!' : 'SABER STRIKE!');
+            this._spawnSparks(e.x, e.y, '#ffd866', 7);
             hits++;
-            if (hits >= 4) break;
+            if (hits >= 5) break;
           }
         }
       }
@@ -436,9 +463,9 @@
         sourceId: hero.id,
         x: hero.x + Math.cos(ang) * 16,
         y: hero.y + Math.sin(ang) * 16,
-        vx: Math.cos(ang) * 720,
-        vy: Math.sin(ang) * 720,
-        life: 0.45,
+        vx: Math.cos(ang) * 840,
+        vy: Math.sin(ang) * 840,
+        life: 0.62,
         dmg,
         bounced: false
       });
@@ -813,33 +840,90 @@
         const nearWall = this.isNearWall(u.x, u.y);
         u.inCover = inForest || !!struct || nearWall;
 
-        // Direct WASD Roleplay Hero Movement!
+        // Direct WASD Horseback Roleplay Hero Physics!
         if (u.isHero) {
+          // Vertical horse leap physics
+          if (u.jumpY > 0 || u.jumpVz !== 0) {
+            u.jumpY += u.jumpVz * dt;
+            u.jumpVz -= 135 * dt;
+            if (u.jumpY <= 0) {
+              u.jumpY = 0;
+              u.jumpVz = 0;
+              if (NG.sound && NG.sound.playHoofbeat) NG.sound.playHoofbeat(true);
+            }
+          }
+
           const hIn = this.heroInput[u.team];
-          if (hIn && (hIn.dx !== 0 || hIn.dy !== 0)) {
+          const hasMove = hIn && (hIn.dx !== 0 || hIn.dy !== 0);
+          if (hasMove) {
             const len = Math.hypot(hIn.dx, hIn.dy) || 1;
             const nx = hIn.dx / len;
             const ny = hIn.dy / len;
-            const sprinting = hIn.sprint && u.stamina > 6;
-            const baseHeroSpd = u.mounted ? 112 : 82;
-            const spd = baseHeroSpd * (sprinting ? 1.48 : 1.0);
-            const nextX = u.x + nx * spd * dt;
-            const nextY = u.y + ny * spd * dt;
+            const sprinting = hIn.sprint && u.stamina > 6 && !u.aiming;
+            const baseHeroSpd = u.aiming ? 68 : 118;
+            const targetSpd = baseHeroSpd * (sprinting ? 1.54 : 1.0);
+            const targetAngle = Math.atan2(ny, nx);
+            if (!u.aiming) {
+              const turnDelta = angleDiff(u.facing, targetAngle);
+              u.facing += clamp(turnDelta, -7.2 * dt, 7.2 * dt);
+              u.leanAngle += (clamp(turnDelta * 0.45, -0.35, 0.35) - u.leanAngle) * Math.min(1, 10 * dt);
+            } else {
+              u.leanAngle *= 0.85;
+            }
+            const nextX = u.x + nx * targetSpd * dt;
+            const nextY = u.y + ny * targetSpd * dt;
             const riv = this.getRiverState(nextX, nextY);
-            u.facing = Math.atan2(ny, nx);
             if (!riv.blocked) {
-              const fordMult = riv.onFord ? 0.7 : 1;
-              u.vx = nx * spd * fordMult;
-              u.vy = ny * spd * fordMult;
+              const fordMult = riv.onFord ? 0.72 : 1;
+              const goalVx = nx * targetSpd * fordMult;
+              const goalVy = ny * targetSpd * fordMult;
+              u.vx += (goalVx - u.vx) * Math.min(1, 9.5 * dt);
+              u.vy += (goalVy - u.vy) * Math.min(1, 9.5 * dt);
               u.x = clamp(u.x + u.vx * dt, 38, this.map.width - 38);
               u.y = clamp(u.y + u.vy * dt, 38, this.map.height - 38);
+              u.currentSpeed = Math.hypot(u.vx, u.vy);
               u.state = sprinting ? 'charging' : 'moving';
-              if (sprinting) u.stamina = Math.max(0, u.stamina - 16 * dt);
-              else u.stamina = Math.min(100, u.stamina + 8 * dt);
+              if (sprinting) u.stamina = Math.max(0, u.stamina - 15 * dt);
+              else u.stamina = Math.min(100, u.stamina + 9 * dt);
+
+              // Synced horse hoofbeats & dust trail
+              if (u.jumpY <= 0.1) {
+                u.hoofTimer -= dt;
+                if (u.hoofTimer <= 0) {
+                  u.hoofTimer = sprinting ? 0.18 : 0.31;
+                  if (u.team === 0 && NG.sound && NG.sound.playHoofbeat) NG.sound.playHoofbeat(sprinting);
+                  if (sprinting) {
+                    this.particles.push({
+                      type: 'smoke',
+                      x: u.x - Math.cos(u.facing) * 10,
+                      y: u.y - Math.sin(u.facing) * 10,
+                      vx: (Math.random() - 0.5) * 12,
+                      vy: (Math.random() - 0.5) * 12,
+                      r: 3.5,
+                      life: 0.48,
+                      maxLife: 0.48,
+                      color: 'rgba(182, 166, 140, 0.42)'
+                    });
+                  }
+                }
+              }
+            } else {
+              u.vx = 0;
+              u.vy = 0;
+              u.currentSpeed = 0;
             }
-            // Hero passive HP recovery out of danger + Morale floor
             u.morale = 100;
             continue;
+          } else {
+            // Smooth horse deceleration to halt
+            u.vx *= Math.max(0, 1 - 10 * dt);
+            u.vy *= Math.max(0, 1 - 10 * dt);
+            u.currentSpeed = Math.hypot(u.vx, u.vy);
+            u.leanAngle *= 0.85;
+            if (u.currentSpeed > 4) {
+              u.x = clamp(u.x + u.vx * dt, 38, this.map.width - 38);
+              u.y = clamp(u.y + u.vy * dt, 38, this.map.height - 38);
+            }
           }
         }
 
@@ -1592,6 +1676,10 @@
           kills: u.kills,
           flashTimer: u.flashTimer > 0 ? 0.1 : 0,
           heroWoundedTimer: u.heroWoundedTimer || 0,
+          jumpY: u.jumpY || 0,
+          aiming: !!u.aiming,
+          leanAngle: u.leanAngle || 0,
+          currentSpeed: u.currentSpeed || 0,
           auraBuffed: u.auraBuffed,
           targetX: u.targetX,
           targetY: u.targetY,

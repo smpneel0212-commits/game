@@ -15,6 +15,9 @@
     lastStripKey: '',
     lastHeroSkillKey: '',
     wasHeroMoving: false,
+    heroWeapon: 'saber', // 'saber' | 'pistol'
+    rightAimHeld: false,
+    tpsDragLook: false,
     lastMouseWorld: { x: 800, y: 550 },
     trackpadOrderMode: false,
     keysPressed: {},
@@ -234,17 +237,41 @@
       });
       document.getElementById('btn-fit-map').onclick = () => {
         if (!this.renderer) return;
-        this.renderer.cameraMode = 'free';
+        this.renderer.cameraMode = this.renderer.tacticalTarget ? 'tactical' : 'free';
         this.renderer.fitMap();
         this._syncCameraModeBtn();
       };
       document.getElementById('btn-camera-mode').onclick = () => {
         if (!this.renderer) return;
-        this.renderer.cameraMode = this.renderer.cameraMode === 'hero' ? 'free' : 'hero';
-        if (this.renderer.cameraMode === 'hero') this.renderer.centerOnHero(true);
-        else this.renderer.fitMap();
+        if (this.renderer.tacticalTarget) {
+          this.renderer.cameraMode = this.renderer.cameraMode === 'tps' ? 'tactical' : 'tps';
+        } else {
+          this.renderer.cameraMode = this.renderer.cameraMode === 'hero' ? 'free' : 'hero';
+        }
+        if (this.renderer.cameraMode === 'tps' || this.renderer.cameraMode === 'hero') {
+          this.renderer.centerOnHero(true);
+        } else {
+          if (document.pointerLockElement) document.exitPointerLock();
+          this.renderer.fitMap();
+        }
         this._syncCameraModeBtn();
       };
+      document.getElementById('btn-mouse-lock').onclick = () => {
+        const canvas = document.getElementById('battle-canvas');
+        if (!canvas || !this.renderer || !this.renderer.tacticalTarget) return;
+        if (document.pointerLockElement === canvas) {
+          document.exitPointerLock();
+        } else {
+          this.renderer.cameraMode = 'tps';
+          this._syncCameraModeBtn();
+          if (canvas.requestPointerLock) canvas.requestPointerLock();
+        }
+      };
+      document.addEventListener('pointerlockchange', () => {
+        const locked = document.pointerLockElement === document.getElementById('battle-canvas');
+        const btn = document.getElementById('btn-mouse-lock');
+        if (btn) btn.textContent = locked ? 'Mouse Locked [Esc]' : 'Mouse Look [M]';
+      });
       document.getElementById('btn-toggle-order-mode').onclick = () => {
         this.trackpadOrderMode = !this.trackpadOrderMode;
         document.getElementById('btn-toggle-order-mode').textContent =
@@ -266,7 +293,7 @@
         if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
 
         const formMap = { '1': 'line', '2': 'column', '3': 'square', '4': 'skirmish' };
-        if (formMap[e.key] && this.renderer.selectedIds.length) {
+        if (this.renderer.cameraMode !== 'tps' && formMap[e.key] && this.renderer.selectedIds.length) {
           const team = this._getActiveCommandTeam();
           const sel = this.engine.units.filter((u) => this.renderer.selectedIds.includes(u.id));
           let chosen = formMap[e.key];
@@ -276,6 +303,20 @@
           this._dispatchBattleCommand(team, { type: 'formation', unitIds: this.renderer.selectedIds, formation: chosen });
           NG.sound.playFormationChange();
           this._renderSelectionPanel();
+        } else if (e.key === '1' && this.renderer.cameraMode === 'tps') {
+          this.heroWeapon = 'saber';
+          const h = this.engine.getHero(this._getActiveCommandTeam());
+          if (h) h.weaponMode = 'saber';
+          this._updateCrosshairVisibility();
+          this._renderBattleHUD();
+        } else if (e.key === '2' && this.renderer.cameraMode === 'tps') {
+          this.heroWeapon = 'pistol';
+          const h = this.engine.getHero(this._getActiveCommandTeam());
+          if (h) h.weaponMode = 'pistol';
+          this._updateCrosshairVisibility();
+          this._renderBattleHUD();
+        } else if (e.key.toLowerCase() === 'm') {
+          document.getElementById('btn-mouse-lock').click();
         } else if (e.key.toLowerCase() === 'h' && this.renderer.selectedIds.length) {
           this._dispatchBattleCommand(this._getActiveCommandTeam(), { type: 'halt', unitIds: this.renderer.selectedIds });
         } else if (e.key.toLowerCase() === 'p') {
@@ -286,25 +327,34 @@
         } else if (e.key === ' ') {
           e.preventDefault();
           const team = this._getActiveCommandTeam();
-          const hero = this.engine.getHero(team);
-          const ang = hero ? Math.atan2(this.lastMouseWorld.y - hero.y, this.lastMouseWorld.x - hero.x) : 0;
-          this._dispatchBattleCommand(team, { type: 'hero_slash', angle: ang });
+          if (this.renderer.cameraMode === 'tps') {
+            this._dispatchBattleCommand(team, { type: 'hero_jump' });
+          } else {
+            const hero = this.engine.getHero(team);
+            const ang = hero ? Math.atan2(this.lastMouseWorld.y - hero.y, this.lastMouseWorld.x - hero.x) : 0;
+            this._dispatchBattleCommand(team, { type: 'hero_slash', angle: ang });
+          }
         } else if (e.key.toLowerCase() === 'g') {
           const team = this._getActiveCommandTeam();
-          this._dispatchBattleCommand(team, { type: 'hero_pistol', x: this.lastMouseWorld.x, y: this.lastMouseWorld.y });
+          const aim = this._getTpsOrWorldAim();
+          this._dispatchBattleCommand(team, { type: 'hero_pistol', x: aim.x, y: aim.y });
         } else if (e.key.toLowerCase() === 'q') {
           const team = this._getActiveCommandTeam();
-          this._dispatchBattleCommand(team, { type: 'hero_barrage', x: this.lastMouseWorld.x, y: this.lastMouseWorld.y });
+          const aim = this._getTpsOrWorldAim();
+          this._dispatchBattleCommand(team, { type: 'hero_barrage', x: aim.x, y: aim.y });
         } else if (e.key.toLowerCase() === 'e') {
           this._dispatchBattleCommand(this._getActiveCommandTeam(), { type: 'hero_charge' });
         } else if (e.key.toLowerCase() === 'r') {
           this._dispatchBattleCommand(this._getActiveCommandTeam(), { type: 'hero_rally' });
-        } else if (e.key.toLowerCase() === 'f') {
+        } else if (e.key.toLowerCase() === 'f' || e.key.toLowerCase() === 'c') {
           this._dispatchBattleCommand(this._getActiveCommandTeam(), { type: 'hero_square' });
         }
       });
       window.addEventListener('keyup', (e) => {
         this.keysPressed[e.key.toLowerCase()] = false;
+      });
+      window.addEventListener('resize', () => {
+        if (this.renderer && this.renderer.resize) this.renderer.resize();
       });
     },
 
@@ -1148,9 +1198,27 @@
     // ==================== BATTLE ENGINE & CANVAS WIRING ====================
     launchBattleEngine(config, viewTeam) {
       this.stopBattleLoop();
+      if (this.renderer && this.renderer.dispose) {
+        this.renderer.dispose();
+      }
       this.engine = new NG.BattleEngine(config);
-      const canvas = document.getElementById('battle-canvas');
-      this.renderer = new NG.BattleRenderer(canvas, this.engine, viewTeam);
+
+      // Recreate clean canvas element so WebGL/2D contexts never collide across battles
+      const oldCanvas = document.getElementById('battle-canvas');
+      const canvas = oldCanvas.cloneNode(false);
+      oldCanvas.parentNode.replaceChild(canvas, oldCanvas);
+
+      this.heroWeapon = 'saber';
+      this.rightAimHeld = false;
+      try {
+        if (NG.BattleRenderer3D && global.THREE) {
+          this.renderer = new NG.BattleRenderer3D(canvas, this.engine, viewTeam);
+        } else {
+          this.renderer = new NG.BattleRenderer(canvas, this.engine, viewTeam);
+        }
+      } catch (err) {
+        this.renderer = new NG.BattleRenderer(canvas, this.engine, viewTeam);
+      }
 
       this.engine.onMidBattleBanner = (ev) => {
         const ban = document.getElementById('battle-event-banner');
@@ -1184,6 +1252,8 @@
       this.wasHeroMoving = false;
       this.showScreen('battle');
       this._syncCameraModeBtn();
+      this._updateCrosshairVisibility();
+      if (this.renderer.resize) setTimeout(() => this.renderer.resize(), 40);
       this._renderBattleHUD();
       this._renderSelectionPanel();
 
@@ -1219,6 +1289,9 @@
       if (this.animId) {
         cancelAnimationFrame(this.animId);
         this.animId = null;
+      }
+      if (document.pointerLockElement) {
+        try { document.exitPointerLock(); } catch (e) {}
       }
     },
 
@@ -1258,14 +1331,78 @@
     _syncCameraModeBtn() {
       const btn = document.getElementById('btn-camera-mode');
       if (!btn || !this.renderer) return;
-      btn.textContent = this.renderer.cameraMode === 'hero' ? 'Cam: Follow Napoleon [Tab]' : 'Cam: Tactical Map [Tab]';
+      if (this.renderer.tacticalTarget) {
+        btn.textContent = this.renderer.cameraMode === 'tps' ? 'Cam: 3D Horseback [Tab]' : 'Cam: 3D Tactical [Tab]';
+      } else {
+        btn.textContent = this.renderer.cameraMode === 'hero' ? 'Cam: Follow Napoleon [Tab]' : 'Cam: Tactical Map [Tab]';
+      }
+      this._updateCrosshairVisibility();
+    },
+
+    _updateCrosshairVisibility() {
+      const ch = document.getElementById('tps-crosshair');
+      if (!ch || !this.renderer) return;
+      const show = this.renderer.cameraMode === 'tps' && (this.rightAimHeld || this.heroWeapon === 'pistol' || document.pointerLockElement === document.getElementById('battle-canvas'));
+      ch.classList.toggle('hidden', !show);
+    },
+
+    _getTpsOrWorldAim() {
+      if (this.renderer && this.renderer.cameraMode === 'tps' && this.renderer.getAimWorldPoint) {
+        const pt = this.renderer.getAimWorldPoint(0, 0);
+        if (pt && Number.isFinite(pt.x)) return pt;
+      }
+      return this.lastMouseWorld;
     },
 
     _handleCameraKeys(dt) {
       if (!this.renderer || !this.engine || this.currentScreen !== 'battle') return;
-      const panSpd = 520 / this.renderer.camera.zoom;
       const activeTeam = this._getActiveCommandTeam();
 
+      if (this.renderer.cameraMode === 'tps' && this.renderer.tacticalTarget) {
+        // Arrow keys smoothly orbit the GTA Over-the-Shoulder camera!
+        if (this.keysPressed['arrowleft']) this.renderer.camYaw -= 2.2 * dt;
+        if (this.keysPressed['arrowright']) this.renderer.camYaw += 2.2 * dt;
+        if (this.keysPressed['arrowup']) this.renderer.camPitch = Math.max(-0.22, this.renderer.camPitch - 1.3 * dt);
+        if (this.keysPressed['arrowdown']) this.renderer.camPitch = Math.min(0.68, this.renderer.camPitch + 1.3 * dt);
+
+        // WASD rides Marengo relative to Camera Yaw!
+        let fwd = 0;
+        let strafe = 0;
+        if (this.keysPressed['w']) fwd += 1;
+        if (this.keysPressed['s']) fwd -= 1;
+        if (this.keysPressed['d']) strafe += 1;
+        if (this.keysPressed['a']) strafe -= 1;
+
+        const yaw = this.renderer.camYaw;
+        const dx = fwd * Math.cos(yaw) - strafe * Math.sin(yaw);
+        const dy = fwd * Math.sin(yaw) + strafe * Math.cos(yaw);
+        const moving = fwd !== 0 || strafe !== 0;
+
+        if (moving || this.wasHeroMoving || this.rightAimHeld) {
+          this._dispatchBattleCommand(activeTeam, {
+            type: 'hero_move',
+            dx,
+            dy,
+            sprint: !!this.keysPressed['shift'],
+            aiming: this.rightAimHeld || this.heroWeapon === 'pistol',
+            aimFacing: yaw
+          });
+          this.wasHeroMoving = moving;
+        }
+        return;
+      }
+
+      if (this.renderer.cameraMode === 'tactical' && this.renderer.tacticalTarget) {
+        const panSpd = 380;
+        if (this.keysPressed['w'] || this.keysPressed['arrowup']) this.renderer.tacticalTarget.z -= panSpd * dt;
+        if (this.keysPressed['s'] || this.keysPressed['arrowdown']) this.renderer.tacticalTarget.z += panSpd * dt;
+        if (this.keysPressed['a'] || this.keysPressed['arrowleft']) this.renderer.tacticalTarget.x -= panSpd * dt;
+        if (this.keysPressed['d'] || this.keysPressed['arrowright']) this.renderer.tacticalTarget.x += panSpd * dt;
+        return;
+      }
+
+      // 2D Fallback mode
+      const panSpd = 520 / (this.renderer.camera.zoom || 1);
       if (this.renderer.cameraMode === 'hero') {
         let dx = 0;
         let dy = 0;
@@ -1298,18 +1435,59 @@
         if (!this.renderer || !this.engine) return;
         const activeTeam = this._getActiveCommandTeam();
 
+        // GTA 3D Horseback Over-the-Shoulder Controls
+        if (this.renderer.cameraMode === 'tps' && this.renderer.tacticalTarget) {
+          if (e.button === 2) {
+            this.rightAimHeld = true;
+            this.renderer.aiming = true;
+            this._updateCrosshairVisibility();
+            return;
+          }
+          if (e.button === 1) {
+            this.isPanning = true;
+            this.panStart = { x: e.clientX, y: e.clientY };
+            return;
+          }
+          if (e.button === 0) {
+            const hero = this.engine.getHero(activeTeam);
+            if (!hero) return;
+            const aimPt = document.pointerLockElement === canvas
+              ? this.renderer.getAimWorldPoint(0, 0)
+              : (this.rightAimHeld || this.heroWeapon === 'pistol'
+                ? this.renderer.getAimWorldPoint(0, 0)
+                : this.renderer.screenToWorld(e.clientX, e.clientY));
+
+            if (this.rightAimHeld || this.heroWeapon === 'pistol') {
+              this._dispatchBattleCommand(activeTeam, { type: 'hero_pistol', x: aimPt.x, y: aimPt.y });
+            } else {
+              // Swing Cavalry Saber! Also allow short-drag to orbit camera smoothly if cursor isn't locked
+              this.tpsDragLook = { x: e.clientX, y: e.clientY, moved: 0 };
+              const slashAng = document.pointerLockElement === canvas
+                ? this.renderer.camYaw
+                : Math.atan2(aimPt.y - hero.y, aimPt.x - hero.x);
+              this._dispatchBattleCommand(activeTeam, { type: 'hero_slash', angle: slashAng });
+            }
+            return;
+          }
+          return;
+        }
+
         if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
           this.isPanning = true;
-          this.panStart = { x: e.clientX, y: e.clientY, cx: this.renderer.camera.x, cy: this.renderer.camera.y };
+          this.panStart = {
+            x: e.clientX,
+            y: e.clientY,
+            cx: this.renderer.tacticalTarget ? this.renderer.tacticalTarget.x : this.renderer.camera.x,
+            cy: this.renderer.tacticalTarget ? this.renderer.tacticalTarget.z : this.renderer.camera.y
+          };
           return;
         }
 
         const world = this.renderer.screenToWorld(e.clientX, e.clientY);
 
         if (e.button === 2 || (e.button === 0 && this.trackpadOrderMode && this.renderer.selectedIds.length > 0)) {
-          // Check if clicking an enemy unit directly -> Attack!
           const clickedEnemy = this.engine.units.find(
-            (u) => u.team !== activeTeam && u.state !== 'destroyed' && Math.hypot(u.x - world.x, u.y - world.y) <= 30
+            (u) => u.team !== activeTeam && u.state !== 'destroyed' && Math.hypot(u.x - world.x, u.y - world.y) <= 34
           );
           if (clickedEnemy && this.renderer.selectedIds.length > 0) {
             this._dispatchBattleCommand(activeTeam, {
@@ -1321,10 +1499,9 @@
             this.engine.addFloatingText(clickedEnemy.x, clickedEnemy.y - 28, 'TARGET LOCKED', '#ff6e6e');
             return;
           }
-          // Otherwise Move! (In trackpad mode, allow clicking friendly unit to reselect instead)
           if (this.trackpadOrderMode && e.button === 0) {
             const clickedFriendly = this.engine.units.find(
-              (u) => u.team === activeTeam && u.state !== 'destroyed' && Math.hypot(u.x - world.x, u.y - world.y) <= 28
+              (u) => u.team === activeTeam && u.state !== 'destroyed' && Math.hypot(u.x - world.x, u.y - world.y) <= 30
             );
             if (clickedFriendly) {
               this.renderer.selectedIds = [clickedFriendly.id];
@@ -1351,12 +1528,37 @@
 
       canvas.onmousemove = (e) => {
         if (!this.renderer) return;
+
+        if (this.renderer.cameraMode === 'tps' && this.renderer.tacticalTarget) {
+          if (document.pointerLockElement === canvas) {
+            this.renderer.camYaw += e.movementX * 0.0032;
+            this.renderer.camPitch = Math.max(-0.22, Math.min(0.68, this.renderer.camPitch + e.movementY * 0.0028));
+            return;
+          }
+          if (this.rightAimHeld || this.isPanning || (this.tpsDragLook && (e.buttons & 1))) {
+            const dx = e.movementX || (this.tpsDragLook ? e.clientX - this.tpsDragLook.x : 0);
+            const dy = e.movementY || (this.tpsDragLook ? e.clientY - this.tpsDragLook.y : 0);
+            this.renderer.camYaw += dx * 0.0042;
+            this.renderer.camPitch = Math.max(-0.22, Math.min(0.68, this.renderer.camPitch + dy * 0.0034));
+            if (this.tpsDragLook) {
+              this.tpsDragLook.x = e.clientX;
+              this.tpsDragLook.y = e.clientY;
+            }
+            return;
+          }
+        }
+
         this.lastMouseWorld = this.renderer.screenToWorld(e.clientX, e.clientY);
         if (this.isPanning && this.panStart) {
-          const dx = (e.clientX - this.panStart.x) / this.renderer.camera.zoom;
-          const dy = (e.clientY - this.panStart.y) / this.renderer.camera.zoom;
-          this.renderer.camera.x = this.panStart.cx - dx;
-          this.renderer.camera.y = this.panStart.cy - dy;
+          if (this.renderer.tacticalTarget) {
+            this.renderer.tacticalTarget.x = this.panStart.cx - (e.clientX - this.panStart.x) * 0.65;
+            this.renderer.tacticalTarget.z = this.panStart.cy - (e.clientY - this.panStart.y) * 0.65;
+          } else {
+            const dx = (e.clientX - this.panStart.x) / this.renderer.camera.zoom;
+            const dy = (e.clientY - this.panStart.y) / this.renderer.camera.zoom;
+            this.renderer.camera.x = this.panStart.cx - dx;
+            this.renderer.camera.y = this.panStart.cy - dy;
+          }
           return;
         }
         if (this.renderer.dragBox) {
@@ -1366,6 +1568,13 @@
       };
 
       canvas.onmouseup = (e) => {
+        if (e.button === 2 && this.rightAimHeld) {
+          this.rightAimHeld = false;
+          if (this.renderer) this.renderer.aiming = false;
+          this._updateCrosshairVisibility();
+          return;
+        }
+        this.tpsDragLook = null;
         if (this.isPanning) {
           this.isPanning = false;
           this.panStart = null;
@@ -1381,7 +1590,7 @@
         if (dragDist < 8) {
           const world = this.renderer.screenToWorld(e.clientX, e.clientY);
           const clicked = this.engine.units.find(
-            (u) => u.team === activeTeam && u.state !== 'destroyed' && Math.hypot(u.x - world.x, u.y - world.y) <= 30
+            (u) => u.team === activeTeam && u.state !== 'destroyed' && Math.hypot(u.x - world.x, u.y - world.y) <= 34
           );
           if (clicked) {
             if (e.ctrlKey) {
@@ -1395,8 +1604,12 @@
         } else {
           const p1 = this.renderer.screenToWorld(Math.min(box.x1, box.x2), Math.min(box.y1, box.y2));
           const p2 = this.renderer.screenToWorld(Math.max(box.x1, box.x2), Math.max(box.y1, box.y2));
+          const minX = Math.min(p1.x, p2.x);
+          const maxX = Math.max(p1.x, p2.x);
+          const minY = Math.min(p1.y, p2.y);
+          const maxY = Math.max(p1.y, p2.y);
           this.renderer.selectedIds = this.engine.units
-            .filter((u) => u.team === activeTeam && u.state !== 'destroyed' && u.x >= p1.x && u.x <= p2.x && u.y >= p1.y && u.y <= p2.y)
+            .filter((u) => u.team === activeTeam && u.state !== 'destroyed' && u.x >= minX && u.x <= maxX && u.y >= minY && u.y <= maxY)
             .map((u) => u.id);
         }
         this._renderSelectionPanel();
@@ -1405,8 +1618,16 @@
       canvas.onwheel = (e) => {
         if (!this.renderer) return;
         e.preventDefault();
-        const factor = e.deltaY < 0 ? 1.1 : 0.91;
-        this.renderer.camera.zoom = Math.max(0.42, Math.min(1.9, this.renderer.camera.zoom * factor));
+        if (this.renderer.tacticalTarget) {
+          if (this.renderer.cameraMode === 'tactical') {
+            this.renderer.tacticalTarget.dist = Math.max(180, Math.min(880, this.renderer.tacticalTarget.dist + e.deltaY * 0.4));
+          } else {
+            this.renderer.camDist = Math.max(24, Math.min(82, this.renderer.camDist + e.deltaY * 0.04));
+          }
+        } else {
+          const factor = e.deltaY < 0 ? 1.1 : 0.91;
+          this.renderer.camera.zoom = Math.max(0.42, Math.min(1.9, this.renderer.camera.zoom * factor));
+        }
       };
     },
 
@@ -1554,12 +1775,15 @@
               </div>
             </div>
             <div class="hero-skills-row">
-              <button class="hero-skill-btn" data-act="slash">[Space] Saber</button>
-              <button class="hero-skill-btn" data-act="pistol">[G] Pistol</button>
+              <button class="hero-skill-btn" data-act="wep_saber">[1] Sword Mode</button>
+              <button class="hero-skill-btn" data-act="wep_pistol">[2] Gun Mode</button>
+              <button class="hero-skill-btn" data-act="slash">Swing Saber</button>
+              <button class="hero-skill-btn" data-act="pistol">[G] Shoot Gun</button>
+              <button class="hero-skill-btn" data-act="jump">[Space] Leap</button>
               <button class="hero-skill-btn" data-act="barrage">[Q] Aim Battery</button>
-              <button class="hero-skill-btn" data-act="charge">[E] Follow Me!</button>
-              <button class="hero-skill-btn" data-act="rally">[R] Vive l'Empereur!</button>
-              <button class="hero-skill-btn" data-act="square">[F] Square/Line</button>
+              <button class="hero-skill-btn" data-act="charge">[E] Charge!</button>
+              <button class="hero-skill-btn" data-act="rally">[R] Rally</button>
+              <button class="hero-skill-btn" data-act="square">[F] Square</button>
             </div>
           `;
           heroHud.onclick = (ev) => {
@@ -1579,25 +1803,48 @@
             const aimX = nearE ? nearE.x : (h ? h.x + Math.cos(h.facing) * 240 : this.lastMouseWorld.x);
             const aimY = nearE ? nearE.y : (h ? h.y + Math.sin(h.facing) * 240 : this.lastMouseWorld.y);
             const act = btn.dataset.act;
-            if (act === 'slash') this._dispatchBattleCommand(t, { type: 'hero_slash', angle: nearE && h && bestD < 140 ? Math.atan2(nearE.y - h.y, nearE.x - h.x) : (h ? h.facing : 0) });
-            else if (act === 'pistol') this._dispatchBattleCommand(t, { type: 'hero_pistol', x: aimX, y: aimY });
-            else if (act === 'barrage') this._dispatchBattleCommand(t, { type: 'hero_barrage', x: aimX, y: aimY });
-            else if (act === 'charge') this._dispatchBattleCommand(t, { type: 'hero_charge' });
-            else if (act === 'rally') this._dispatchBattleCommand(t, { type: 'hero_rally' });
-            else if (act === 'square') this._dispatchBattleCommand(t, { type: 'hero_square' });
+            if (act === 'wep_saber') {
+              this.heroWeapon = 'saber';
+              if (h) h.weaponMode = 'saber';
+              this._updateCrosshairVisibility();
+              this._renderBattleHUD();
+            } else if (act === 'wep_pistol') {
+              this.heroWeapon = 'pistol';
+              if (h) h.weaponMode = 'pistol';
+              this._updateCrosshairVisibility();
+              this._renderBattleHUD();
+            } else if (act === 'jump') {
+              this._dispatchBattleCommand(t, { type: 'hero_jump' });
+            } else if (act === 'slash') {
+              this._dispatchBattleCommand(t, { type: 'hero_slash', angle: nearE && h && bestD < 140 ? Math.atan2(nearE.y - h.y, nearE.x - h.x) : (h ? h.facing : 0) });
+            } else if (act === 'pistol') {
+              this._dispatchBattleCommand(t, { type: 'hero_pistol', x: aimX, y: aimY });
+            } else if (act === 'barrage') {
+              this._dispatchBattleCommand(t, { type: 'hero_barrage', x: aimX, y: aimY });
+            } else if (act === 'charge') {
+              this._dispatchBattleCommand(t, { type: 'hero_charge' });
+            } else if (act === 'rally') {
+              this._dispatchBattleCommand(t, { type: 'hero_rally' });
+            } else if (act === 'square') {
+              this._dispatchBattleCommand(t, { type: 'hero_square' });
+            }
           };
         }
         const hpFill = document.getElementById('hero-hp-fill');
         const stamFill = document.getElementById('hero-stam-fill');
         if (hpFill) hpFill.style.width = `${hHp}%`;
         if (stamFill) stamFill.style.width = `${hStam}%`;
+        const btnSaberMode = heroHud.querySelector('.hero-skill-btn[data-act="wep_saber"]');
+        const btnPistolMode = heroHud.querySelector('.hero-skill-btn[data-act="wep_pistol"]');
+        if (btnSaberMode) btnSaberMode.classList.toggle('active-weapon', this.heroWeapon === 'saber');
+        if (btnPistolMode) btnPistolMode.classList.toggle('active-weapon', this.heroWeapon === 'pistol');
         const mapBtns = {
-          slash: ['[Space] Saber', sk.slash],
-          pistol: ['[G] Pistol', sk.pistol],
+          slash: ['Swing Saber', sk.slash],
+          pistol: ['[G] Shoot Gun', sk.pistol],
           barrage: ['[Q] Aim Battery', sk.barrage],
-          charge: ['[E] Follow Me!', sk.charge],
-          rally: ["[R] Vive l'Empereur!", sk.rally],
-          square: ['[F] Square/Line', 0]
+          charge: ['[E] Charge!', sk.charge],
+          rally: ['[R] Rally', sk.rally],
+          square: ['[F] Square', 0]
         };
         Object.entries(mapBtns).forEach(([k, [lbl, cd]]) => {
           const b = heroHud.querySelector(`.hero-skill-btn[data-act="${k}"]`);

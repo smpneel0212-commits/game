@@ -12,7 +12,7 @@
       subtitle: 'Corsica, Brienne & The Siege of Toulon',
       location: 'Ajaccio & Toulon, Southern France',
       napoleonRank: 'Artillery Captain (Age 24)',
-      mounted: false,
+      mounted: true,
       uniformStyle: 'captain',
       mapCoords: { x: 430, y: 495 },
       mapId: 'toulon_1793',

@@ -357,6 +357,45 @@
         this._playTone(f, t + off, 0.38, 'triangle', 0.16, this.sfxGain);
       });
     }
+
+    playHoofbeat(gallop = false) {
+      if (!this.init() || this.muted || !this.sfxEnabled || !this.noiseBuffer) return;
+      const t = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = gallop ? 420 : 290;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(gallop ? 0.11 : 0.06, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+      src.connect(lp);
+      lp.connect(g);
+      g.connect(this.sfxGain);
+      src.start(t);
+      src.stop(t + 0.095);
+    }
+
+    playHorseWhinny() {
+      if (!this.init() || this.muted || !this.sfxEnabled) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(520, t);
+      osc.frequency.exponentialRampToValueAtTime(860, t + 0.12);
+      osc.frequency.exponentialRampToValueAtTime(410, t + 0.42);
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1100;
+      g.gain.setValueAtTime(0.08, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+      osc.connect(bp);
+      bp.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.48);
+    }
   }
 
   NG.sound = new SoundEngine();
