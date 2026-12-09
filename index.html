@@ -33,33 +33,43 @@
         </div>
 
         <h1 class="game-title">L'EMPEREUR</h1>
-        <p class="game-subtitle">The Life, Campaigns &amp; Tactical Battles of Napoleon Bonaparte</p>
+        <p class="game-subtitle">Napoleon Bonaparte &amp; The Count of Monte Cristo • 3D Action Combat</p>
 
         <div class="title-menu-grid">
           <div class="menu-card primary-card">
-            <div class="card-tag">10-CHAPTER STORY CAMPAIGN</div>
+            <div class="card-tag">10-CHAPTER NAPOLEON SAGA</div>
             <h2>The Life of Napoleon</h2>
-            <p>Rise from an impoverished Corsican lieutenant at Toulon to First Consul and Emperor of Europe. Shape the Code Napoléon, command veteran corps, manage rival marshals, and rewrite Waterloo.</p>
+            <p>Play directly in 3D horseback &amp; sword/gun combat across Toulon, Austerlitz, Borodino, and Waterloo. Fight duels yourself while autonomous regiments surge at your call.</p>
             <div class="btn-row">
-              <button id="btn-continue-campaign" class="btn btn-gold hidden">Continue Campaign</button>
-              <button id="btn-new-campaign" class="btn btn-primary">Begin New Life Story</button>
+              <button id="btn-continue-campaign" class="btn btn-gold hidden">Continue Story</button>
+              <button id="btn-new-campaign" class="btn btn-primary">Play Napoleon's Story</button>
+            </div>
+          </div>
+
+          <div class="menu-card primary-card">
+            <div class="card-tag">EDMOND DANTÈS • MONTE CRISTO</div>
+            <h2>The Count of Monte Cristo</h2>
+            <p>From the dungeons of Château d'If to Paris duels against Fernand Mondego and a climactic 1-on-1 showdown against Emperor Napoleon Bonaparte with all 6 weapons unlocked.</p>
+            <div class="btn-row">
+              <button id="btn-new-montecristo" class="btn btn-gold">Play Monte Cristo Story</button>
+              <button id="btn-duel-napoleon" class="btn btn-crimson">1-on-1 Duel vs Napoleon</button>
             </div>
           </div>
 
           <div class="menu-card">
-            <div class="card-tag">FIGHT OTHER PEOPLE • 3 MODES</div>
-            <h2>Multiplayer &amp; PvP Arena</h2>
-            <p>Challenge friends online via Peer-to-Peer WebRTC rooms, duel live across browser tabs, or play privacy-curtained 2-Player Hotseat ("Commanders' Table") on one computer.</p>
+            <div class="card-tag">FIGHT OTHER PEOPLE • 3D ARENA</div>
+            <h2>1-on-1 PvP &amp; Custom Duel</h2>
+            <p>Fight real friends 1-on-1 in Cross-Tab, WebRTC Online Rooms, or 2-Player Hotseat, or customize any 3D duel or autonomous battlefield clash.</p>
             <div class="btn-row">
-              <button id="btn-open-multiplayer" class="btn btn-crimson">Enter Multiplayer Lobby</button>
-              <button id="btn-open-skirmish" class="btn btn-outline">Solo Custom Skirmish</button>
+              <button id="btn-open-multiplayer" class="btn btn-crimson">Online PvP Lobby</button>
+              <button id="btn-open-skirmish" class="btn btn-outline">Custom 3D Duel</button>
             </div>
           </div>
 
           <div class="menu-card compact-card">
-            <div class="card-tag">ARCHIVE &amp; SETTINGS</div>
-            <h2>Encyclopaedia Napoleona</h2>
-            <p>Explore unlocked biographies, tactical doctrines, weapons science, and audio controls.</p>
+            <div class="card-tag">ARSENAL &amp; ARCHIVE</div>
+            <h2>Encyclopaedia &amp; Settings</h2>
+            <p>Inspect all 6 unlocked weapons, character biographies, combat techniques (Parry &amp; Riposte), and 3D audio controls.</p>
             <div class="btn-row">
               <button id="btn-open-codex" class="btn btn-outline">Open Historical Codex</button>
               <button id="btn-toggle-audio-title" class="btn btn-ghost">Audio: ON</button>
@@ -153,21 +163,17 @@
           </div>
         </aside>
 
-        <!-- Right Pane: Story / War Council / Reforms / Marshals -->
+        <!-- Right Pane: Story / Hero Arsenal / Companions -->
         <section class="campaign-detail-panel">
           <div class="camp-tabs">
-            <button class="camp-tab active" data-tab="story">1. Life Story &amp; Briefing</button>
-            <button class="camp-tab" data-tab="hero">2. Napoleon RPG &amp; Tent</button>
-            <button class="camp-tab" data-tab="army">3. Grande Armée Camp</button>
-            <button class="camp-tab" data-tab="marshals">4. Marshals</button>
-            <button class="camp-tab" data-tab="reforms">5. Code Napoléon &amp; Reforms</button>
+            <button class="camp-tab active" data-tab="story">1. Story &amp; Duel Briefing</button>
+            <button class="camp-tab" data-tab="hero">2. Hero &amp; 6-Weapon Arsenal</button>
+            <button class="camp-tab" data-tab="marshals">3. Allies &amp; Rivals</button>
           </div>
 
           <div id="tab-story" class="camp-tab-pane active"></div>
           <div id="tab-hero" class="camp-tab-pane"></div>
-          <div id="tab-army" class="camp-tab-pane"></div>
           <div id="tab-marshals" class="camp-tab-pane"></div>
-          <div id="tab-reforms" class="camp-tab-pane"></div>
         </section>
       </main>
     </section>
@@ -225,11 +231,10 @@
           </div>
           <div class="field-row">
             <div class="field-group">
-              <label>Battle Budget</label>
-              <select id="lobby-budget-select">
-                <option value="1800">1,800 Francs (Skirmish)</option>
-                <option value="2800" selected>2,800 Francs (Grand Battle)</option>
-                <option value="4200">4,200 Francs (Imperial Clash)</option>
+              <label>Combat Format</label>
+              <select id="lobby-format-select">
+                <option value="pure_duel" selected>1-on-1 Pure Hero Duel</option>
+                <option value="vanguard">Hero + Autonomous Armies</option>
               </select>
             </div>
             <div class="field-group">
@@ -246,34 +251,49 @@
           </div>
         </div>
 
-        <!-- Column 2: Draft Army (Player 1 / Your Army) -->
+        <!-- Column 2: Your Character & Arsenal -->
         <div class="lobby-panel">
           <div class="panel-header">
-            <h3 id="draft-p1-title">2. Draft Your Army</h3>
-            <span id="draft-p1-budget" class="budget-badge">0 / 2800 F</span>
+            <h3 id="draft-p1-title">2. Your Fighter</h3>
+            <span id="draft-p1-budget" class="budget-badge">6 WEAPONS UNLOCKED</span>
           </div>
           <div class="field-group">
-            <label>Choose Nation</label>
+            <label>Character Persona</label>
+            <select id="lobby-hero-persona">
+              <option value="montecristo">Edmond Dantès (Count of Monte Cristo)</option>
+              <option value="napoleon">Napoleon Bonaparte (Imperial Marshal)</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label>Banner / Allegiance</label>
             <select id="lobby-p1-faction"></select>
           </div>
-          <div id="lobby-p1-shop" class="draft-shop-list"></div>
-          <h4>Commissioned Regiments</h4>
+          <div class="field-group">
+            <label>Primary Starting Weapon (Switch anytime with 1–6)</label>
+            <select id="lobby-p1-weapon"></select>
+          </div>
           <div id="lobby-p1-roster" class="draft-roster-list"></div>
         </div>
 
-        <!-- Column 3: Opponent Army (P2 / AI / Remote Status & Chat) -->
+        <!-- Column 3: Rival Duelist / Opponent -->
         <div class="lobby-panel">
           <div class="panel-header">
-            <h3 id="draft-p2-title">3. Opponent Force</h3>
+            <h3 id="draft-p2-title">3. Opponent Duelist</h3>
             <span id="draft-p2-budget" class="budget-badge">Ready</span>
           </div>
           <div id="lobby-p2-controls">
             <div class="field-group">
+              <label>Opponent Champion</label>
+              <select id="lobby-rival-select">
+                <option value="napoleon">Napoleon Bonaparte (Boss Duel)</option>
+                <option value="montecristo">Fernand Mondego / Rival</option>
+                <option value="coalition">Coalition Commander</option>
+              </select>
+            </div>
+            <div class="field-group">
               <label>Opponent Nation</label>
               <select id="lobby-p2-faction"></select>
             </div>
-            <div id="lobby-p2-shop" class="draft-shop-list"></div>
-            <h4>Opponent Regiments</h4>
             <div id="lobby-p2-roster" class="draft-roster-list"></div>
           </div>
 
@@ -324,17 +344,12 @@
         <div class="hud-right">
           <div id="realtime-controls" class="speed-controls">
             <button id="btn-battle-pause" class="btn btn-outline btn-sm">⏸ Pause</button>
-            <button class="btn btn-ghost btn-sm speed-btn" data-speed="0.5">0.5x</button>
-            <button class="btn btn-ghost btn-sm speed-btn active" data-speed="1">1x</button>
-            <button class="btn btn-ghost btn-sm speed-btn" data-speed="2">2x</button>
           </div>
           <div id="hotseat-controls" class="hidden">
             <span id="hotseat-phase-badge" class="badge-gold">PLAYER 1 PLANNING</span>
-            <button id="btn-hotseat-commit" class="btn btn-gold btn-sm">Commit Orders ▶</button>
+            <button id="btn-hotseat-commit" class="btn btn-gold btn-sm">Commit Turn ▶</button>
           </div>
-          <button id="btn-camera-mode" class="btn btn-outline btn-sm" title="Switch between 3D Over-Shoulder Hero and 3D Tactical Overview [Tab]">Cam: 3D Horseback [Tab]</button>
           <button id="btn-mouse-lock" class="btn btn-ghost btn-sm" title="Toggle GTA-style 360° Mouse Look [M]">Mouse Look [M]</button>
-          <button id="btn-fit-map" class="btn btn-ghost btn-sm">Fit Map</button>
           <button id="btn-battle-audio" class="btn btn-ghost btn-sm">🔊</button>
         </div>
       </header>
@@ -348,6 +363,15 @@
           <div class="ch-dot"></div>
         </div>
 
+        <!-- 1-on-1 Rival / Napoleon Boss Health Bar -->
+        <div id="boss-duel-bar" class="boss-duel-bar hidden">
+          <div class="boss-bar-head">
+            <span id="boss-name-label">NAPOLEON BONAPARTE</span>
+            <span id="boss-hp-label">1800 / 1800 HP</span>
+          </div>
+          <div class="boss-track"><div id="boss-hp-fill" class="boss-fill" style="width:100%"></div></div>
+        </div>
+
         <!-- Mid-Battle Historical Banner -->
         <div id="battle-event-banner" class="battle-event-banner hidden">
           <h3 id="event-banner-title">Desaix Arrives!</h3>
@@ -359,40 +383,25 @@
           <div class="curtain-box">
             <span class="badge-gold">COMMANDERS' TABLE</span>
             <h2 id="curtain-title">Pass Controls to Player 2</h2>
-            <p id="curtain-desc">Hidden maneuvers and flank orders are concealed. Click ready once your opponent is no longer watching the screen.</p>
-            <button id="btn-curtain-ready" class="btn btn-gold btn-lg">I Am Ready to Command</button>
+            <p id="curtain-desc">Hidden duel stance and orders are concealed. Click ready once your opponent is no longer watching.</p>
+            <button id="btn-curtain-ready" class="btn btn-gold btn-lg">I Am Ready to Fight</button>
           </div>
         </div>
 
-        <!-- Trackpad / Touch Friendly Order Mode Pill -->
+        <!-- Pure Action Controls Hint -->
         <div class="battle-help-overlay">
-          <span><strong>WASD</strong> Ride (<strong>Shift</strong> Gallop • <strong>Space</strong> Jump) • <strong>R-Click</strong> Aim Gun • <strong>L-Click</strong> Shoot / Saber • <strong>Q</strong> Battery • <strong>Tab</strong> Tactical</span>
-          <button id="btn-toggle-order-mode" class="btn btn-outline btn-sm" title="Enable single-click Move/Attack in Tactical View">Trackpad Order Mode: OFF</button>
+          <span><strong>WASD</strong> Ride (<strong>Shift</strong> Gallop • <strong>Space</strong> Leap) • <strong>1–6</strong> Weapons • <strong>L-Click</strong> Attack • <strong>R-Click Hold</strong> Parry / Aim • <strong>T</strong> Mount/Dismount • <strong>E</strong> Call My Army • <strong>R</strong> Heal • <strong>Q</strong> Artillery • <strong>M</strong> Mouse Look</span>
         </div>
 
-        <!-- Floating Napoleon Character RPG Action HUD -->
+        <!-- Floating Hero Combat & 6-Weapon Arsenal HUD -->
         <div id="hero-action-hud" class="hero-action-hud"></div>
 
         <!-- Live Dispatch Feed (Top-Right Floating) -->
         <div class="battle-log-floating">
-          <div class="log-title">Field Dispatches</div>
+          <div class="log-title">Combat Dispatches</div>
           <ul id="battle-log-list"></ul>
         </div>
       </div>
-
-      <!-- Bottom Command Dock -->
-      <footer class="battle-hud-bottom">
-        <div class="dock-roster-strip" id="battle-unit-strip"></div>
-
-        <div class="dock-selection-panel" id="battle-selection-panel">
-          <div class="empty-selection">Select a regiment on the battlefield or bottom strip to issue formations and orders.</div>
-        </div>
-
-        <div class="dock-marshal-powers">
-          <div class="powers-header">Marshal Powers</div>
-          <div id="battle-powers-grid" class="powers-grid"></div>
-        </div>
-      </footer>
     </section>
 
     <!-- ==================== MODAL: BATTLE OUTCOME ==================== -->
@@ -423,8 +432,10 @@
   <script defer src="src/data/marshals.js"></script>
   <script defer src="src/data/reforms.js"></script>
   <script defer src="src/data/codex.js"></script>
+  <script defer src="src/data/weapons.js"></script>
   <script defer src="src/data/maps.js"></script>
   <script defer src="src/data/campaign-chapters.js"></script>
+  <script defer src="src/data/monte-cristo-chapters.js"></script>
   <script defer src="src/audio/sound-engine.js"></script>
   <script defer src="src/engine/campaign-manager.js"></script>
   <script defer src="vendor/three.min.js"></script>

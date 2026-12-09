@@ -435,6 +435,72 @@
         { id: 'hougoumont', name: 'Hougoumont Stronghold', x: 790, y: 830, radius: 105, points: 1 },
         { id: 'mont_saint_jean', name: 'Mont-Saint-Jean Ridge', x: 1265, y: 545, radius: 125, points: 2 }
       ]
+    },
+
+    chateau_dif_1815: {
+      id: 'chateau_dif_1815',
+      name: "Château d'If — Mediterranean Bastion",
+      region: 'Bay of Marseille',
+      date: 'February 1815',
+      theme: 'coastal',
+      weather: 'rain',
+      width: 1800,
+      height: 1100,
+      playerSpawnRect: { x: 260, y: 240, w: 320, h: 620 },
+      enemySpawnRect: { x: 1140, y: 240, w: 380, h: 620 },
+      hills: [
+        { x: 920, y: 550, rx: 460, ry: 370, angle: 0, level: 2 }
+      ],
+      rivers: [
+        { points: [[95, 0], [85, 550], [95, 1100]], width: 170, isSea: true, bridges: [], fords: [] },
+        { points: [[1705, 0], [1715, 550], [1705, 1100]], width: 170, isSea: true, bridges: [], fords: [] }
+      ],
+      forests: [
+        { x: 520, y: 260, rx: 110, ry: 85 },
+        { x: 1280, y: 840, rx: 120, ry: 90 }
+      ],
+      structures: [
+        { name: "Château d'If Citadel", x: 860, y: 480, w: 130, h: 130, type: 'redoubt', defenseBonus: 0.32 }
+      ],
+      walls: [
+        { x1: 720, y1: 350, x2: 720, y2: 750 },
+        { x1: 1100, y1: 350, x2: 1100, y2: 750 }
+      ],
+      objectives: [
+        { id: 'chateau_keep', name: "Château d'If Lighthouse", x: 920, y: 545, radius: 120, points: 2 }
+      ]
+    },
+
+    montecristo_duel: {
+      id: 'montecristo_duel',
+      name: 'Monte Cristo Cliffs — Dawn Arena',
+      region: 'Isle of Montecristo & Elba Coast',
+      date: '1815 / 1838',
+      theme: 'italian',
+      weather: 'clear',
+      width: 1800,
+      height: 1100,
+      playerSpawnRect: { x: 420, y: 340, w: 220, h: 420 },
+      enemySpawnRect: { x: 1160, y: 340, w: 220, h: 420 },
+      hills: [
+        { x: 900, y: 550, rx: 360, ry: 290, angle: 0, level: 1 }
+      ],
+      rivers: [
+        { points: [[1670, 0], [1650, 550], [1670, 1100]], width: 220, isSea: true, bridges: [], fords: [] }
+      ],
+      forests: [
+        { x: 640, y: 210, rx: 145, ry: 95 },
+        { x: 1120, y: 880, rx: 155, ry: 105 }
+      ],
+      structures: [
+        { name: 'Monte Cristo Cliff Manor', x: 850, y: 220, w: 105, h: 90, type: 'chateau', defenseBonus: 0.2 }
+      ],
+      walls: [
+        { x1: 880, y1: 410, x2: 920, y2: 690 }
+      ],
+      objectives: [
+        { id: 'duel_ring', name: 'Cliffside Duel Ground', x: 900, y: 550, radius: 135, points: 2 }
+      ]
     }
   };
 

@@ -14,7 +14,8 @@
       this.activeSlot = '1';
     }
 
-    createNewCampaign(commanderName = 'Napoleon Bonaparte') {
+    createNewCampaign(storyMode = 'napoleon') {
+      const isMC = storyMode === 'montecristo';
       const marshalsUnlocked = {
         napoleon: { unlocked: true, loyalty: 100, battles: 0 }
       };
@@ -24,19 +25,20 @@
       });
 
       this.state = {
-        version: 1,
-        commanderName,
+        version: 2,
+        storyMode,
+        commanderName: isMC ? 'Edmond Dantès (Count of Monte Cristo)' : 'Napoleon Bonaparte',
         createdAt: Date.now(),
         updatedAt: Date.now(),
-        currentChapterIndex: 0, // 0..9
+        currentChapterIndex: 0,
         completedChapters: {}, // chapterId -> { outcome, kills, losses, grade }
         chapterPhase: 'story', // 'story' | 'council' | 'complete'
         storyBeatIndex: 0,
-        gold: 600,
+        gold: isMC ? 2500 : 600,
         authority: 30,
         baseMoraleBonus: 0,
         coalitionThreat: 15,
-        traits: [],
+        traits: isMC ? ['Prisoner of Château d’If', 'Wait and Hope'] : [],
         unlockedReforms: {},
         unlockedCodex,
         marshals: marshalsUnlocked,
@@ -45,7 +47,7 @@
           xp: 0,
           nextXp: 100,
           statPoints: 2,
-          stats: { martial: 4, tactics: 5, charisma: 4, willpower: 4 },
+          stats: { martial: 5, tactics: 5, charisma: 4, willpower: 5 },
           relationships: {
             josephine: 65,
             lannes: 85,
@@ -57,27 +59,34 @@
           duelsWon: 0,
           tentTalkedChapters: {}
         },
-        // Standing Grande Armée carried between battles & upgraded with veterancy!
-        armyRoster: [
+        // Autonomous Grande Armée carried between chapters (player never micromanages them!)
+        armyRoster: isMC ? [] : [
           { uid: 'reg_1', type: 'fr_fusiliers', name: '1st Line Fusiliers (Corsican)', xp: 20, kills: 0, healthPct: 1.0 },
           { uid: 'reg_2', type: 'fr_fusiliers', name: '2nd Line Fusiliers (Toulon)', xp: 10, kills: 0, healthPct: 1.0 },
           { uid: 'reg_3', type: 'fr_voltigeurs', name: 'Chasseurs Voltigeurs', xp: 15, kills: 0, healthPct: 1.0 },
           { uid: 'reg_4', type: 'fr_artillery_12', name: 'La Batterie des Sans-Culottes', xp: 25, kills: 0, healthPct: 1.0 }
         ],
         nextUid: 10,
-        // Pending chapter battle bonuses from narrative choices
         chapterModifiers: {
           extraAmmo: 0,
           artilleryBonus: 0,
           tempUnits: []
         },
         historyLog: [
-          '1793 — Entered Revolutionary service as an artillery captain at the Siege of Toulon.'
+          isMC
+            ? '1815 — Delivered Napoleon’s secret Elba letter and vowed vengeance as Edmond Dantès.'
+            : '1793 — Entered Revolutionary service as an artillery captain at the Siege of Toulon.'
         ],
         endingReached: null
       };
       this.save(this.activeSlot);
       return this.state;
+    }
+
+    getChaptersList() {
+      return this.state?.storyMode === 'montecristo' && NG.MONTE_CRISTO_CHAPTERS
+        ? NG.MONTE_CRISTO_CHAPTERS
+        : NG.CAMPAIGN_CHAPTERS;
     }
 
     hasSave(slot = '1') {
@@ -193,9 +202,10 @@
     }
 
     getCurrentChapter() {
-      if (!this.state) return NG.CAMPAIGN_CHAPTERS[0];
-      const idx = Math.min(this.state.currentChapterIndex, NG.CAMPAIGN_CHAPTERS.length - 1);
-      return NG.CAMPAIGN_CHAPTERS[idx];
+      const list = this.getChaptersList();
+      if (!this.state) return list[0];
+      const idx = Math.min(this.state.currentChapterIndex, list.length - 1);
+      return list[idx];
     }
 
     applyNarrativeChoice(choice) {
@@ -360,7 +370,10 @@
 
     buildPlayerBattleFleet() {
       const chap = this.getCurrentChapter();
-      // Combine Napoleon HQ + standing veteran regiments (capped at 11) + any chapter-specific marshals attached
+      if (this.state?.storyMode === 'montecristo' || chap.isPureDuel) {
+        return clone(chap.playerRoster);
+      }
+      // Combine Napoleon HQ + autonomous Grande Armée regiments
       const roster = [
         clone(chap.playerRoster[0]) // Commander Napoleon
       ];
@@ -424,18 +437,21 @@
 
       if (chap.isFinalChapter) {
         this.state.chapterPhase = 'complete';
-        this.state.endingReached = won ? 'imperial_ascendant' : 'st_helena';
+        this.state.endingReached = this.state.storyMode === 'montecristo'
+          ? (won ? 'montecristo_justice' : 'montecristo_shadow')
+          : (won ? 'imperial_ascendant' : 'st_helena');
       } else {
         this.state.currentChapterIndex += 1;
         this.state.storyBeatIndex = 0;
         this.state.chapterPhase = 'story';
-        // Historical growth: reinforce or gift a signature unit between major eras
-        if (this.state.currentChapterIndex === 4 && this.state.armyRoster.length < 9) {
-          this.addRegiment('fr_old_guard', '1st Grenadiers of the Old Guard', true);
-        } else if (this.state.currentChapterIndex === 5 && this.state.armyRoster.length < 10) {
-          this.addRegiment('fr_cuirassiers', '1st Heavy Cuirassiers', true);
-        } else if (this.state.currentChapterIndex === 7 && this.state.armyRoster.length < 10) {
-          this.addRegiment('fr_lancers', 'Vistula Guard Lancers', true);
+        if (this.state.storyMode !== 'montecristo') {
+          if (this.state.currentChapterIndex === 4 && this.state.armyRoster.length < 9) {
+            this.addRegiment('fr_old_guard', '1st Grenadiers of the Old Guard', true);
+          } else if (this.state.currentChapterIndex === 5 && this.state.armyRoster.length < 10) {
+            this.addRegiment('fr_cuirassiers', '1st Heavy Cuirassiers', true);
+          } else if (this.state.currentChapterIndex === 7 && this.state.armyRoster.length < 10) {
+            this.addRegiment('fr_lancers', 'Vistula Guard Lancers', true);
+          }
         }
       }
       this.save();

@@ -192,7 +192,7 @@
       sky.position.set(this.engine.map.width / 2, 0, this.engine.map.height / 2);
       this.scene.add(sky);
 
-      // Sun Disc
+      // Sun Disc + Atmospheric Corona Glow
       const sunDisc = new THREE.Mesh(
         new THREE.CircleGeometry(75, 24),
         new THREE.MeshBasicMaterial({ color: this.theme.sun, fog: false })
@@ -200,6 +200,34 @@
       sunDisc.position.set(1650, 520, -450);
       sunDisc.lookAt(900, 0, 550);
       this.scene.add(sunDisc);
+
+      const sunHalo = new THREE.Mesh(
+        new THREE.RingGeometry(75, 165, 32),
+        new THREE.MeshBasicMaterial({ color: this.theme.sun, transparent: true, opacity: 0.22, side: THREE.DoubleSide, fog: false })
+      );
+      sunHalo.position.copy(sunDisc.position);
+      sunHalo.lookAt(900, 0, 550);
+      this.scene.add(sunHalo);
+
+      // Drifting 3D Sky Clouds
+      this.cloudGroup = new THREE.Group();
+      const cloudMat = new THREE.MeshBasicMaterial({
+        color: this.engine.weather === 'rain' ? 0x5c6670 : 0xffffff,
+        transparent: true,
+        opacity: this.engine.weather === 'rain' ? 0.55 : 0.42,
+        fog: false
+      });
+      for (let i = 0; i < 28; i++) {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(28 + (i % 4) * 14, 7, 5), cloudMat);
+        puff.scale.set(2.4, 0.42, 1.5);
+        puff.position.set(
+          -200 + ((i * 317) % 2200),
+          240 + (i % 5) * 32,
+          -200 + ((i * 541) % 1500)
+        );
+        this.cloudGroup.add(puff);
+      }
+      this.scene.add(this.cloudGroup);
 
       // Hemisphere sky/ground bounce light
       const hemi = new THREE.HemisphereLight(this.theme.sun, 0x2c3324, 0.78);
@@ -262,11 +290,14 @@
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       geo.computeVertexNormals();
 
+      const tex = this._createGroundTexture();
       const mat = new THREE.MeshStandardMaterial({
         vertexColors: true,
-        map: this._createGroundTexture(),
-        roughness: 0.92,
-        metalness: 0.02
+        map: tex,
+        bumpMap: tex,
+        bumpScale: 1.9,
+        roughness: 0.88,
+        metalness: 0.03
       });
       this.terrainMesh = new THREE.Mesh(geo, mat);
       this.terrainMesh.receiveShadow = true;
@@ -770,9 +801,9 @@
       });
 
       // Iconic Flared Grey Greatcoat / Uniform Coat
-      const coatColor = isPlayer
-        ? (u.uniformStyle === 'captain' ? 0x1c3f7a : u.uniformStyle === 'consul' ? 0x9b222a : 0x6c7480)
-        : (u.faction === 'britain' ? 0x1a2c4f : 0x222c44);
+        const coatColor = isPlayer
+        ? (u.uniformStyle === 'montecristo' ? 0x14161f : u.uniformStyle === 'captain' ? 0x1c3f7a : u.uniformStyle === 'consul' ? 0x9b222a : 0x6c7480)
+        : (u.faction === 'france' ? 0x6c7480 : u.faction === 'britain' ? 0x1a2c4f : 0x222c44);
       const coatMat = new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.76 });
 
       const riderTorso = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.9, 4.1, 10), coatMat);
@@ -839,49 +870,128 @@
       armSleeve.position.set(1.2, 0, 0);
       weaponArm.add(armSleeve);
 
-      // Cavalry Saber
+      // Cavalry Saber (1)
       const saberGroup = new THREE.Group();
       saberGroup.position.set(2.4, 0, 0);
       const guard = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.2, 0.5), goldMat);
       const blade = new THREE.Mesh(
         new THREE.BoxGeometry(6.8, 0.25, 0.14),
-        new THREE.MeshStandardMaterial({ color: 0xf2f7ff, metalness: 0.9, roughness: 0.15 })
+        new THREE.MeshStandardMaterial({ color: 0xf2f7ff, metalness: 0.92, roughness: 0.12 })
       );
       blade.position.set(3.4, 0.5, 0);
       blade.rotation.z = 0.15;
-      saberGroup.add(guard);
-      saberGroup.add(blade);
+      saberGroup.add(guard, blade);
       weaponArm.add(saberGroup);
 
-      // Officer's Flintlock Pistol
+      // Damascus Heavy Scimitar (5)
+      const scimitarGroup = new THREE.Group();
+      scimitarGroup.position.set(2.4, 0, 0);
+      const sGuard = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.6, 0.5), goldMat);
+      const sBlade1 = new THREE.Mesh(
+        new THREE.BoxGeometry(5.5, 0.55, 0.18),
+        new THREE.MeshStandardMaterial({ color: 0xe6f0ff, metalness: 0.95, roughness: 0.1 })
+      );
+      sBlade1.position.set(2.8, 0.5, 0);
+      sBlade1.rotation.z = 0.18;
+      const sBlade2 = new THREE.Mesh(
+        new THREE.BoxGeometry(3.4, 0.45, 0.16),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.95, roughness: 0.1 })
+      );
+      sBlade2.position.set(6.2, 1.5, 0);
+      sBlade2.rotation.z = 0.58;
+      scimitarGroup.add(sGuard, sBlade1, sBlade2);
+      scimitarGroup.visible = false;
+      weaponArm.add(scimitarGroup);
+
+      // Officer's Flintlock Pistol / Twin Pistols (2)
       const pistolGroup = new THREE.Group();
       pistolGroup.position.set(2.4, 0, 0);
       const stock = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.55, 0.4), new THREE.MeshStandardMaterial({ color: 0x5c381f }));
       const pBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 2.5, 6), goldMat);
       pBarrel.rotation.z = Math.PI / 2;
       pBarrel.position.set(1.3, 0.2, 0);
-      pistolGroup.add(stock);
-      pistolGroup.add(pBarrel);
+      pistolGroup.add(stock, pBarrel);
       pistolGroup.visible = false;
       weaponArm.add(pistolGroup);
+
+      // Long Musket / Baker Sniper Rifle (3 & 4)
+      const rifleGroup = new THREE.Group();
+      rifleGroup.position.set(2.2, 0, 0);
+      const rStock = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.55, 0.42), new THREE.MeshStandardMaterial({ color: 0x4b2c16 }));
+      rStock.position.set(1.8, 0, 0);
+      const rBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 6.2, 6), new THREE.MeshStandardMaterial({ color: 0x3a404a, metalness: 0.85, roughness: 0.25 }));
+      rBarrel.rotation.z = Math.PI / 2;
+      rBarrel.position.set(3.2, 0.28, 0);
+      const rScope = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.4, 6), goldMat);
+      rScope.rotation.z = Math.PI / 2;
+      rScope.position.set(1.8, 0.65, 0);
+      rifleGroup.add(rStock, rBarrel, rScope);
+      rifleGroup.visible = false;
+      weaponArm.add(rifleGroup);
+
+      // Hand Grenade (6)
+      const grenadeGroup = new THREE.Group();
+      grenadeGroup.position.set(2.4, 0, 0);
+      const bomb = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 8), new THREE.MeshStandardMaterial({ color: 0x202228, metalness: 0.6 }));
+      const fuse = new THREE.Mesh(new THREE.SphereGeometry(0.25, 6, 6), new THREE.MeshBasicMaterial({ color: 0xff8822 }));
+      fuse.position.set(0.2, 0.65, 0);
+      grenadeGroup.add(bomb, fuse);
+      grenadeGroup.visible = false;
+      weaponArm.add(grenadeGroup);
+
+      // Steel Parry Shield Glint
+      const parryShield = new THREE.Mesh(
+        new THREE.RingGeometry(3.2, 4.2, 20),
+        new THREE.MeshBasicMaterial({ color: 0x8ce4ff, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
+      );
+      parryShield.rotation.y = Math.PI / 2;
+      parryShield.position.set(3.8, 3.2, 0);
+      parryShield.visible = false;
+      riderGroup.add(parryShield);
 
       riderGroup.add(weaponArm);
 
       return {
         root,
         mountGroup,
+        horseMeshes: [barrel, chest, rump, blanketTrim, blanket, saddle, neckGroup, tailPivot, ...legs],
         neckGroup,
         tailPivot,
         legs,
         riderGroup,
         weaponArm,
         saberGroup,
+        scimitarGroup,
         pistolGroup,
+        rifleGroup,
+        grenadeGroup,
+        parryShield,
         aura
       };
     }
 
     _buildWeatherParticles() {
+      // Dynamic Swaying 3D Grass Tufts Pool (carpet around Hero for next-gen ground detail!)
+      if (this.engine.map.theme !== 'desert') {
+        const GRASS_COUNT = 1200;
+        const bladeGeo = new THREE.ConeGeometry(0.45, 3.2, 3);
+        bladeGeo.translate(0, 1.6, 0);
+        const bladeMat = new THREE.MeshStandardMaterial({
+          color: this.engine.map.theme === 'winter' ? 0x899488 : this.engine.map.theme === 'autumn' ? 0x857f3e : 0x457834,
+          roughness: 0.85
+        });
+        this.grassMesh = new THREE.InstancedMesh(bladeGeo, bladeMat, GRASS_COUNT);
+        this.grassMesh.frustumCulled = false;
+        this.grassOffsets = [];
+        for (let i = 0; i < GRASS_COUNT; i++) {
+          this.grassOffsets.push({
+            ox: ((i * 73) % 240) - 120 + (Math.random() - 0.5) * 8,
+            oz: ((i * 137) % 240) - 120 + (Math.random() - 0.5) * 8,
+            sc: 0.7 + (i % 5) * 0.22
+          });
+        }
+        this.scene.add(this.grassMesh);
+      }
       const w = this.engine.weather;
       if (w !== 'rain' && w !== 'snow') return;
       const count = w === 'rain' ? 750 : 500;
@@ -946,7 +1056,11 @@
         // GTA 6 / RDR2 Over-the-Shoulder Third-Person Action Camera!
         const targetDist = this.aiming ? 22 : 44 + Math.min(8, (hero.currentSpeed || 0) * 0.05);
         this.camDist += (targetDist - this.camDist) * Math.min(1, 11 * dt);
-        const targetFov = this.aiming ? 42 : 58 + Math.min(6, (hero.currentSpeed || 0) * 0.035);
+        const equippedWeapon = (window.NG && NG.WEAPONS)
+          ? NG.WEAPONS.find(w => w.id === (hero.weaponId || 'saber'))
+          : null;
+        const aimFov = (equippedWeapon && equippedWeapon.fovZoom) ? equippedWeapon.fovZoom : 42;
+        const targetFov = this.aiming ? aimFov : 58 + Math.min(6, (hero.currentSpeed || 0) * 0.035);
         if (Math.abs(this.camera.fov - targetFov) > 0.1) {
           this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, 10 * dt);
           this.camera.updateProjectionMatrix();
@@ -1188,18 +1302,22 @@
         const gallopRate = spd > 100 ? 15 : 8.5;
         const bob = (spd > 8 && (u.jumpY || 0) <= 0.1) ? Math.abs(Math.sin(this.animTime * gallopRate)) * 0.9 : 0;
 
+        const isMounted = u.mounted !== false;
+        rig.horseMeshes.forEach((hm) => { hm.visible = isMounted; });
+        rig.riderGroup.position.y = isMounted ? 7.2 : 2.1;
+
         rig.root.position.set(u.x, baseY + (u.jumpY || 0) + bob, u.y);
         rig.mountGroup.rotation.y = -u.facing;
-        rig.mountGroup.rotation.x = -(u.leanAngle || 0); // lean into gallop turns!
+        rig.mountGroup.rotation.x = isMounted ? -(u.leanAngle || 0) : 0;
         rig.mountGroup.rotation.z = (u.jumpY || 0) > 1 ? 0.18 : 0;
 
         // Animated 4-legged gallop & neck bob
-        if ((u.jumpY || 0) > 1) {
+        if (isMounted && (u.jumpY || 0) > 1) {
           rig.legs[0].rotation.z = 0.75;
           rig.legs[1].rotation.z = 0.65;
           rig.legs[2].rotation.z = -0.65;
           rig.legs[3].rotation.z = -0.75;
-        } else if (spd > 6) {
+        } else if (isMounted && spd > 6) {
           const p = this.animTime * gallopRate;
           rig.legs[0].rotation.z = Math.sin(p) * 0.65;
           rig.legs[1].rotation.z = Math.sin(p + 0.5) * 0.65;
@@ -1207,23 +1325,32 @@
           rig.legs[3].rotation.z = Math.sin(p + Math.PI + 0.5) * 0.65;
           rig.neckGroup.rotation.z = Math.sin(p) * 0.08;
           rig.tailPivot.rotation.z = Math.sin(p * 1.2) * 0.25 - 0.15;
-        } else {
+        } else if (isMounted) {
           rig.legs.forEach((l) => (l.rotation.z *= 0.8));
           rig.neckGroup.rotation.z = Math.sin(this.animTime * 2) * 0.03;
           rig.tailPivot.rotation.z = Math.sin(this.animTime * 2.5) * 0.08;
         }
 
-        // Weapon Arm: Aiming Pistol vs Saber Idle vs Saber Slash!
+        // Weapon Arm: 6 Distinct Weapons + Parry Shield + Aiming Pose!
         const slashT = this.heroSlashAnim[u.team] || 0;
-        const showPistol = (u.team === this.viewTeam && this.aiming) || u.aiming || u.weaponMode === 'pistol';
-        rig.saberGroup.visible = !showPistol || slashT > 0;
-        rig.pistolGroup.visible = showPistol && slashT <= 0;
+        const wId = u.weaponId || 'saber';
+        rig.saberGroup.visible = wId === 'saber';
+        rig.scimitarGroup.visible = wId === 'scimitar';
+        rig.pistolGroup.visible = wId === 'dualpistol';
+        rig.rifleGroup.visible = wId === 'musket' || wId === 'rifle';
+        rig.grenadeGroup.visible = wId === 'grenade';
+        rig.parryShield.visible = !!u.parrying;
+
+        const isGunAim = (wId === 'dualpistol' || wId === 'musket' || wId === 'rifle' || wId === 'grenade') && ((u.team === this.viewTeam && this.aiming) || u.aiming);
 
         if (slashT > 0) {
           const swingProgress = 1 - slashT / 0.28;
-          rig.weaponArm.rotation.y = (swingProgress - 0.5) * 2.4;
+          rig.weaponArm.rotation.y = (swingProgress - 0.5) * 2.5;
           rig.weaponArm.rotation.z = -0.25;
-        } else if (showPistol) {
+        } else if (u.parrying) {
+          rig.weaponArm.rotation.y = 1.25;
+          rig.weaponArm.rotation.z = 0.72;
+        } else if (isGunAim) {
           rig.weaponArm.rotation.y = 0;
           rig.weaponArm.rotation.z = u.team === this.viewTeam ? -this.camPitch * 0.9 + 0.12 : 0.1;
         } else {
@@ -1264,10 +1391,14 @@
         }
         pm.visible = true;
         const gy = this.getTerrainY(p.x, p.y);
-        const py = gy + (p.type === 'pistol' ? 10 : 6);
+        let py = gy + (p.type === 'pistol' ? 10 : 6);
+        if (p.type === 'grenade' && p.maxLife) {
+          const prog = 1 - Math.max(0, p.life / p.maxLife);
+          py = gy + 6 + Math.sin(prog * Math.PI) * 32;
+        }
         pm.position.set(p.x, py, p.y);
-        pm.material.color.setHex(p.type === 'roundshot' ? 0x202024 : 0xffe488);
-        const s = p.type === 'roundshot' ? 1.5 : 0.85;
+        pm.material.color.setHex(p.type === 'roundshot' || p.type === 'grenade' ? 0x202024 : 0xffe488);
+        const s = p.type === 'grenade' ? 1.85 : p.type === 'roundshot' ? 1.5 : 0.85;
         pm.scale.set(s, s, s);
         if (p.type === 'pistol' && !activeFlash) {
           this.muzzleLight.position.set(p.x, py + 2, p.y);
@@ -1275,15 +1406,12 @@
           activeFlash = true;
         }
       });
-      if (!activeFlash && this.muzzleLight) {
-        this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - dt * 22);
-      }
 
-      // Smoke & Sparks Particles (capped to 90 3D spheres)
+      // Smoke, Sparks & 3D Fireball Explosions
       const pts = this.engine.particles || [];
       while (this.smokeMeshes.length < Math.min(90, pts.length)) {
         const sm = new THREE.Mesh(
-          new THREE.SphereGeometry(1, 6, 5),
+          new THREE.SphereGeometry(1, 7, 6),
           new THREE.MeshStandardMaterial({ color: 0xe8e4dc, transparent: true, opacity: 0.55, roughness: 1 })
         );
         this.scene.add(sm);
@@ -1298,12 +1426,32 @@
         sm.visible = true;
         const gy = this.getTerrainY(pt.x, pt.y);
         const lifeRatio = Math.max(0.05, pt.life / pt.maxLife);
-        sm.position.set(pt.x, gy + 5 + (1 - lifeRatio) * 14, pt.y);
-        const rad = pt.type === 'smoke' ? pt.r * 0.9 : 1.1;
-        sm.scale.set(rad, rad, rad);
-        sm.material.color.set(pt.type === 'spark' ? '#ffcc55' : '#e6e2da');
-        sm.material.opacity = lifeRatio * (pt.type === 'smoke' ? 0.45 : 0.85);
+        if (pt.type === 'fireball') {
+          sm.position.set(pt.x, gy + 8 + (1 - lifeRatio) * 10, pt.y);
+          const brad = 10 + (1 - lifeRatio) * 38;
+          sm.scale.set(brad, brad, brad);
+          sm.material.color.set('#ff6a18');
+          sm.material.emissive.set('#ff5500');
+          sm.material.emissiveIntensity = lifeRatio * 2.2;
+          sm.material.opacity = lifeRatio * 0.85;
+          if (!activeFlash) {
+            this.muzzleLight.position.set(pt.x, gy + 24, pt.y);
+            this.muzzleLight.intensity = 5.5 * lifeRatio;
+            activeFlash = true;
+          }
+        } else {
+          sm.position.set(pt.x, gy + 5 + (1 - lifeRatio) * 14, pt.y);
+          const rad = pt.type === 'smoke' ? pt.r * 0.9 : 1.1;
+          sm.scale.set(rad, rad, rad);
+          sm.material.color.set(pt.type === 'spark' ? '#ffcc55' : '#e6e2da');
+          sm.material.emissive.set('#000000');
+          sm.material.emissiveIntensity = 0;
+          sm.material.opacity = lifeRatio * (pt.type === 'smoke' ? 0.45 : 0.85);
+        }
       });
+      if (!activeFlash && this.muzzleLight) {
+        this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - dt * 22);
+      }
 
       // 3D Saber Slash Arc Trails
       const arcs = this.engine.slashArcs || [];
@@ -1329,10 +1477,43 @@
     }
 
     _updateWeather(dt) {
-      if (!this.weatherSystem) return;
       const hero = this.engine.getHero ? this.engine.getHero(this.viewTeam) : null;
       const cx = hero ? hero.x : 900;
       const cz = hero ? hero.y : 550;
+
+      // Drift sky clouds lazily overhead
+      if (this.cloudGroup) {
+        this.cloudGroup.children.forEach((c, idx) => {
+          c.position.x += (6 + (idx % 3) * 2) * dt;
+          if (c.position.x > 2100) c.position.x = -250;
+        });
+      }
+
+      // Snap swaying grass carpet around hero position & animate wind sway
+      if (this.grassMesh && this.grassOffsets) {
+        const snapX = Math.round(cx / 18) * 18;
+        const snapZ = Math.round(cz / 18) * 18;
+        const dummy = new THREE.Object3D();
+        for (let i = 0; i < this.grassOffsets.length; i++) {
+          const g = this.grassOffsets[i];
+          const gx = snapX + g.ox;
+          const gz = snapZ + g.oz;
+          const riv = this.engine.getRiverState(gx, gz);
+          if (riv.inWater || gx < 10 || gx > this.engine.map.width - 10 || gz < 10 || gz > this.engine.map.height - 10) {
+            dummy.scale.set(0, 0, 0);
+          } else {
+            const gy = this.getTerrainY(gx, gz);
+            dummy.position.set(gx, gy, gz);
+            dummy.rotation.set(Math.sin(this.animTime * 2.3 + gx * 0.09) * 0.22, i * 0.5, Math.cos(this.animTime * 1.9 + gz * 0.09) * 0.16);
+            dummy.scale.set(g.sc, g.sc, g.sc);
+          }
+          dummy.updateMatrix();
+          this.grassMesh.setMatrixAt(i, dummy.matrix);
+        }
+        this.grassMesh.instanceMatrix.needsUpdate = true;
+      }
+
+      if (!this.weatherSystem) return;
       this.weatherSystem.position.set(cx, 0, cz);
 
       const pos = this.weatherSystem.geometry.attributes.position;

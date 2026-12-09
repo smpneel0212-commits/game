@@ -15,7 +15,7 @@
     lastStripKey: '',
     lastHeroSkillKey: '',
     wasHeroMoving: false,
-    heroWeapon: 'saber', // 'saber' | 'pistol'
+    heroWeapon: 'saber', // 'saber' | 'dualpistol' | 'musket' | 'rifle' | 'scimitar' | 'grenade'
     rightAimHeld: false,
     tpsDragLook: false,
     lastMouseWorld: { x: 800, y: 550 },
@@ -24,10 +24,14 @@
     isPanning: false,
     panStart: null,
 
-    // Lobby / Multiplayer Draft State
+    // Lobby / Duel Draft State
     lobby: {
-      mode: 'hotseat', // 'hotseat' | 'broadcast' | 'peerjs' | 'manual_rtc' | 'skirmish'
-      mapId: 'waterloo_1815',
+      mode: 'skirmish', // 'hotseat' | 'broadcast' | 'peerjs' | 'manual_rtc' | 'skirmish'
+      combatFormat: 'pure_duel', // 'pure_duel' | 'vanguard'
+      p1Persona: 'montecristo',
+      p1Weapon: 'saber',
+      p2Rival: 'napoleon',
+      mapId: 'montecristo_duel',
       budget: 2800,
       weather: 'map_default',
       p1Faction: 'france',
@@ -36,7 +40,7 @@
       p2Roster: [],
       p1Ready: false,
       p2Ready: false,
-      statusText: 'Choose a mode and commission your regiments.'
+      statusText: 'Choose 1-on-1 Duel mode, hero persona, and map.'
     },
 
     init() {
@@ -73,10 +77,26 @@
       // Title Hall
       document.getElementById('btn-new-campaign').onclick = () => {
         NG.sound.playClick();
-        NG.campaign.createNewCampaign();
+        NG.campaign.createNewCampaign('napoleon');
         this.renderCampaignHub();
         this.showScreen('campaign');
       };
+      const btnMC = document.getElementById('btn-new-montecristo');
+      if (btnMC) {
+        btnMC.onclick = () => {
+          NG.sound.playClick();
+          NG.campaign.createNewCampaign('montecristo');
+          this.renderCampaignHub();
+          this.showScreen('campaign');
+        };
+      }
+      const btnDuelNap = document.getElementById('btn-duel-napoleon');
+      if (btnDuelNap) {
+        btnDuelNap.onclick = () => {
+          NG.sound.playBugleCharge();
+          this.launchDuelVsNapoleon();
+        };
+      }
       document.getElementById('btn-continue-campaign').onclick = () => {
         NG.sound.playClick();
         if (NG.campaign.load()) {
@@ -176,15 +196,36 @@
         this.lobby.mapId = e.target.value;
         this._syncLobbyConfig();
       };
-      document.getElementById('lobby-budget-select').onchange = (e) => {
-        this.lobby.budget = Number(e.target.value);
-        this.lobby.p1Roster = [];
-        this.lobby.p2Roster = [];
-        this._populateAutoDraft(1);
-        this._populateAutoDraft(2);
-        this._renderLobbyDraft();
-        this._syncLobbyConfig();
-      };
+      const fmtSel = document.getElementById('lobby-format-select');
+      if (fmtSel) {
+        fmtSel.onchange = (e) => {
+          this.lobby.combatFormat = e.target.value;
+          this._renderLobbyDraft();
+          this._syncLobbyConfig();
+        };
+      }
+      const personaSel = document.getElementById('lobby-hero-persona');
+      if (personaSel) {
+        personaSel.onchange = (e) => {
+          this.lobby.p1Persona = e.target.value;
+          this._renderLobbyDraft();
+          this._syncLobbyConfig();
+        };
+      }
+      const wepSel = document.getElementById('lobby-p1-weapon');
+      if (wepSel) {
+        wepSel.onchange = (e) => {
+          this.lobby.p1Weapon = e.target.value;
+          this._renderLobbyDraft();
+        };
+      }
+      const rivalSel = document.getElementById('lobby-rival-select');
+      if (rivalSel) {
+        rivalSel.onchange = (e) => {
+          this.lobby.p2Rival = e.target.value;
+          this._renderLobbyDraft();
+        };
+      }
       document.getElementById('lobby-weather-select').onchange = (e) => {
         this.lobby.weather = e.target.value;
         this._syncLobbyConfig();
@@ -211,7 +252,7 @@
 
       // Battle HUD Controls
       document.getElementById('btn-battle-retreat').onclick = () => {
-        if (confirm('Withdraw from the battlefield?')) {
+        if (confirm('Withdraw from combat?')) {
           this.stopBattleLoop();
           if (this.engine && this.engine.mode === 'campaign') {
             this.showScreen('campaign');
@@ -226,35 +267,6 @@
         if (!this.engine || this.engine.mode === 'p2p_client') return;
         this.engine.paused = !this.engine.paused;
         document.getElementById('btn-battle-pause').textContent = this.engine.paused ? '▶ Resume' : '⏸ Pause';
-      };
-      document.querySelectorAll('.speed-btn').forEach((btn) => {
-        btn.onclick = () => {
-          if (!this.engine) return;
-          this.engine.speedMult = Number(btn.dataset.speed);
-          document.querySelectorAll('.speed-btn').forEach((b) => b.classList.remove('active'));
-          btn.classList.add('active');
-        };
-      });
-      document.getElementById('btn-fit-map').onclick = () => {
-        if (!this.renderer) return;
-        this.renderer.cameraMode = this.renderer.tacticalTarget ? 'tactical' : 'free';
-        this.renderer.fitMap();
-        this._syncCameraModeBtn();
-      };
-      document.getElementById('btn-camera-mode').onclick = () => {
-        if (!this.renderer) return;
-        if (this.renderer.tacticalTarget) {
-          this.renderer.cameraMode = this.renderer.cameraMode === 'tps' ? 'tactical' : 'tps';
-        } else {
-          this.renderer.cameraMode = this.renderer.cameraMode === 'hero' ? 'free' : 'hero';
-        }
-        if (this.renderer.cameraMode === 'tps' || this.renderer.cameraMode === 'hero') {
-          this.renderer.centerOnHero(true);
-        } else {
-          if (document.pointerLockElement) document.exitPointerLock();
-          this.renderer.fitMap();
-        }
-        this._syncCameraModeBtn();
       };
       document.getElementById('btn-mouse-lock').onclick = () => {
         const canvas = document.getElementById('battle-canvas');
@@ -271,73 +283,39 @@
         const locked = document.pointerLockElement === document.getElementById('battle-canvas');
         const btn = document.getElementById('btn-mouse-lock');
         if (btn) btn.textContent = locked ? 'Mouse Locked [Esc]' : 'Mouse Look [M]';
+        this._updateCrosshairVisibility();
       });
-      document.getElementById('btn-toggle-order-mode').onclick = () => {
-        this.trackpadOrderMode = !this.trackpadOrderMode;
-        document.getElementById('btn-toggle-order-mode').textContent =
-          `Trackpad Order Mode: ${this.trackpadOrderMode ? 'ON (Left-Click Orders)' : 'OFF'}`;
-      };
       document.getElementById('btn-hotseat-commit').onclick = () => this._handleHotseatCommit();
       document.getElementById('btn-curtain-ready').onclick = () => {
         document.getElementById('hotseat-curtain').classList.add('hidden');
-        if (this.renderer) {
-          this.renderer.selectedIds = [];
-          this._renderSelectionPanel();
-        }
       };
 
-      // Keyboard Camera Panning & Formation Shortcuts
+      // Pure Action Hero Keyboard Shortcuts (All 6 Weapons, Parry, Mount/Dismount, Call Army)
       window.addEventListener('keydown', (e) => {
         this.keysPressed[e.key.toLowerCase()] = true;
         if (this.currentScreen !== 'battle' || !this.engine || !this.renderer) return;
         if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
 
-        const formMap = { '1': 'line', '2': 'column', '3': 'square', '4': 'skirmish' };
-        if (this.renderer.cameraMode !== 'tps' && formMap[e.key] && this.renderer.selectedIds.length) {
-          const team = this._getActiveCommandTeam();
-          const sel = this.engine.units.filter((u) => this.renderer.selectedIds.includes(u.id));
-          let chosen = formMap[e.key];
-          if (chosen === 'column' && sel[0]?.category === 'cavalry') chosen = 'wedge';
-          if (chosen === 'line' && sel[0]?.category === 'artillery') chosen = 'unlimbered';
-          if (chosen === 'column' && sel[0]?.category === 'artillery') chosen = 'limbered';
-          this._dispatchBattleCommand(team, { type: 'formation', unitIds: this.renderer.selectedIds, formation: chosen });
-          NG.sound.playFormationChange();
-          this._renderSelectionPanel();
-        } else if (e.key === '1' && this.renderer.cameraMode === 'tps') {
-          this.heroWeapon = 'saber';
-          const h = this.engine.getHero(this._getActiveCommandTeam());
-          if (h) h.weaponMode = 'saber';
-          this._updateCrosshairVisibility();
-          this._renderBattleHUD();
-        } else if (e.key === '2' && this.renderer.cameraMode === 'tps') {
-          this.heroWeapon = 'pistol';
-          const h = this.engine.getHero(this._getActiveCommandTeam());
-          if (h) h.weaponMode = 'pistol';
-          this._updateCrosshairVisibility();
+        const keyNum = Number(e.key);
+        const weaponsList = NG.WEAPONS || [];
+        if (keyNum >= 1 && keyNum <= weaponsList.length) {
+          this._selectHeroWeapon(weaponsList[keyNum - 1].id);
+        } else if (e.key.toLowerCase() === 't') {
+          this._dispatchBattleCommand(this._getActiveCommandTeam(), { type: 'hero_mount' });
           this._renderBattleHUD();
         } else if (e.key.toLowerCase() === 'm') {
           document.getElementById('btn-mouse-lock').click();
-        } else if (e.key.toLowerCase() === 'h' && this.renderer.selectedIds.length) {
-          this._dispatchBattleCommand(this._getActiveCommandTeam(), { type: 'halt', unitIds: this.renderer.selectedIds });
         } else if (e.key.toLowerCase() === 'p') {
           document.getElementById('btn-battle-pause').click();
-        } else if (e.key === 'Tab') {
-          e.preventDefault();
-          document.getElementById('btn-camera-mode').click();
         } else if (e.key === ' ') {
           e.preventDefault();
-          const team = this._getActiveCommandTeam();
-          if (this.renderer.cameraMode === 'tps') {
-            this._dispatchBattleCommand(team, { type: 'hero_jump' });
-          } else {
-            const hero = this.engine.getHero(team);
-            const ang = hero ? Math.atan2(this.lastMouseWorld.y - hero.y, this.lastMouseWorld.x - hero.x) : 0;
-            this._dispatchBattleCommand(team, { type: 'hero_slash', angle: ang });
-          }
+          this._dispatchBattleCommand(this._getActiveCommandTeam(), { type: 'hero_jump' });
         } else if (e.key.toLowerCase() === 'g') {
           const team = this._getActiveCommandTeam();
+          const hero = this.engine.getHero(team);
           const aim = this._getTpsOrWorldAim();
-          this._dispatchBattleCommand(team, { type: 'hero_pistol', x: aim.x, y: aim.y });
+          const ang = hero ? Math.atan2(aim.y - hero.y, aim.x - hero.x) : 0;
+          this._dispatchBattleCommand(team, { type: 'hero_attack', x: aim.x, y: aim.y, angle: ang });
         } else if (e.key.toLowerCase() === 'q') {
           const team = this._getActiveCommandTeam();
           const aim = this._getTpsOrWorldAim();
@@ -346,8 +324,6 @@
           this._dispatchBattleCommand(this._getActiveCommandTeam(), { type: 'hero_charge' });
         } else if (e.key.toLowerCase() === 'r') {
           this._dispatchBattleCommand(this._getActiveCommandTeam(), { type: 'hero_rally' });
-        } else if (e.key.toLowerCase() === 'f' || e.key.toLowerCase() === 'c') {
-          this._dispatchBattleCommand(this._getActiveCommandTeam(), { type: 'hero_square' });
         }
       });
       window.addEventListener('keyup', (e) => {
@@ -384,8 +360,10 @@
         .map((t) => `<span class="trait-chip">${t}</span>`)
         .join('');
 
+      const chapters = NG.campaign.getChaptersList();
+
       // Timeline Strip
-      document.getElementById('campaign-timeline').innerHTML = NG.CAMPAIGN_CHAPTERS.map((c, idx) => {
+      document.getElementById('campaign-timeline').innerHTML = chapters.map((c, idx) => {
         const done = st.completedChapters[c.id];
         const cls = idx === st.currentChapterIndex && st.chapterPhase !== 'complete'
           ? 'current'
@@ -396,22 +374,24 @@
       // Theater SVG Nodes & Routes
       const routesG = document.getElementById('theater-routes');
       const nodesG = document.getElementById('theater-nodes');
+      const getCoords = (c, idx) => c.mapCoords || { x: 250 + idx * 145, y: 420 + (idx % 2 === 0 ? -36 : 36) };
       let routeSvg = '';
       let nodesSvg = '';
-      NG.CAMPAIGN_CHAPTERS.forEach((c, idx) => {
+      chapters.forEach((c, idx) => {
+        const curCoords = getCoords(c, idx);
         if (idx > 0) {
-          const prev = NG.CAMPAIGN_CHAPTERS[idx - 1];
+          const prevCoords = getCoords(chapters[idx - 1], idx - 1);
           const activeLine = idx <= st.currentChapterIndex;
-          routeSvg += `<line x1="${prev.mapCoords.x}" y1="${prev.mapCoords.y}" x2="${c.mapCoords.x}" y2="${c.mapCoords.y}" stroke="${activeLine ? '#d4af37' : '#3d516b'}" stroke-width="${activeLine ? 2.5 : 1.5}" stroke-dasharray="${activeLine ? '' : '5,5'}" />`;
+          routeSvg += `<line x1="${prevCoords.x}" y1="${prevCoords.y}" x2="${curCoords.x}" y2="${curCoords.y}" stroke="${activeLine ? '#d4af37' : '#3d516b'}" stroke-width="${activeLine ? 2.5 : 1.5}" stroke-dasharray="${activeLine ? '' : '5,5'}" />`;
         }
         const isCurrent = idx === st.currentChapterIndex && st.chapterPhase !== 'complete';
         const isDone = !!st.completedChapters[c.id];
         const fill = isCurrent ? '#ffd85e' : isDone ? '#4fc17a' : '#4a607a';
         nodesSvg += `
           <g>
-            ${isCurrent ? `<circle cx="${c.mapCoords.x}" cy="${c.mapCoords.y}" r="18" fill="rgba(255,216,94,0.22)" stroke="#ffd85e" stroke-width="1.5"/>` : ''}
-            <circle cx="${c.mapCoords.x}" cy="${c.mapCoords.y}" r="${isCurrent ? 9 : 6.5}" fill="${fill}" stroke="#0d1522" stroke-width="2"/>
-            <text x="${c.mapCoords.x}" y="${c.mapCoords.y - 12}" text-anchor="middle" fill="${isCurrent ? '#ffd85e' : '#b7c7db'}" font-size="${isCurrent ? 13 : 11}" font-family="Cinzel, serif" font-weight="${isCurrent ? '700' : '500'}">${c.code}. ${c.title}</text>
+            ${isCurrent ? `<circle cx="${curCoords.x}" cy="${curCoords.y}" r="18" fill="rgba(255,216,94,0.22)" stroke="#ffd85e" stroke-width="1.5"/>` : ''}
+            <circle cx="${curCoords.x}" cy="${curCoords.y}" r="${isCurrent ? 9 : 6.5}" fill="${fill}" stroke="#0d1522" stroke-width="2"/>
+            <text x="${curCoords.x}" y="${curCoords.y - 12}" text-anchor="middle" fill="${isCurrent ? '#ffd85e' : '#b7c7db'}" font-size="${isCurrent ? 13 : 11}" font-family="Cinzel, serif" font-weight="${isCurrent ? '700' : '500'}">${c.code}. ${c.title}</text>
           </g>
         `;
       });
@@ -426,9 +406,7 @@
 
       this._renderCampaignStoryTab();
       this._renderCampaignHeroTab();
-      this._renderCampaignArmyTab();
       this._renderCampaignMarshalsTab();
-      this._renderCampaignReformsTab();
     },
 
     _renderCampaignHeroTab() {
@@ -439,15 +417,16 @@
       if (!h || !pane) return;
 
       const statDefs = [
-        { key: 'martial', name: 'Sword & Valor', desc: 'Raises Napoleon’s Battle HP and Imperial Saber slash damage.' },
-        { key: 'tactics', name: 'Ballistic Genius', desc: 'Boosts Flintlock Pistol, Aim the Battery damage & accuracy.' },
-        { key: 'charisma', name: 'Imperial Presence', desc: 'Widens Command Aura, boosts Morale & cuts Recruitment cost.' },
-        { key: 'willpower', name: 'Iron Will', desc: 'Boosts Gallop stamina recovery, HP & Rally healing.' }
+        { key: 'martial', name: 'Sword & Parry Mastery', desc: 'Raises Hero HP, Parry window, and Saber/Scimitar damage.' },
+        { key: 'tactics', name: 'Ballistic & Grenade Craft', desc: 'Boosts Twin Pistols, Musket, Baker Rifle & Grenade blast power.' },
+        { key: 'charisma', name: 'Battlefield Presence', desc: 'Strengthens [E] Call My Army charge morale for autonomous allies.' },
+        { key: 'willpower', name: 'Iron Stamina', desc: 'Boosts Horseback Gallop stamina, Leap recovery, & [R] Healing.' }
       ];
 
       const xpPct = Math.min(100, Math.round((h.xp / Math.max(1, h.nextXp)) * 100));
       const talked = !!h.tentTalkedChapters[chap.id];
       const companion = chap.tentCompanion;
+      const weaponsList = NG.WEAPONS || [];
 
       pane.innerHTML = `
         <div class="hero-sheet-layout">
@@ -457,7 +436,7 @@
                 <strong>${st.commanderName}</strong>
                 <span class="badge-gold">LEVEL ${h.level}</span>
               </div>
-              <div class="muted-sub">${chap.napoleonRank || 'Commander'} • ${chap.mounted ? 'Mounted on Marengo' : 'On Foot'}</div>
+              <div class="muted-sub">${chap.napoleonRank || 'Hero Duelist'} • ${chap.mounted ? 'Mounted' : 'Dismounted (Press T to Mount)'}</div>
               <div class="mini-stats">XP: ${h.xp} / ${h.nextXp} • Personal Kills: <strong>${h.personalKills}</strong> • Duels Won: <strong>${h.duelsWon}</strong></div>
               <div class="progress-mini"><div style="width:${xpPct}%"></div></div>
             </div>
@@ -491,12 +470,12 @@
 
           <div>
             ${companion ? `
-              <div class="tent-dialogue-box">
-                <span class="badge-gold">PERSONAL COMMAND TENT • ${chap.year}</span>
+              <div class="tent-dialogue-box" style="margin-bottom:14px;">
+                <span class="badge-gold">PERSONAL ENCOUNTER • ${chap.year}</span>
                 <h3 style="font-family:var(--font-display);color:var(--gold-bright);margin:10px 0 8px;">${companion.name}</h3>
-                <p style="font-family:var(--font-serif);font-size:19px;line-height:1.5;color:var(--ivory);margin-bottom:16px;">${companion.prompt}</p>
+                <p style="font-family:var(--font-serif);font-size:18px;line-height:1.5;color:var(--ivory);margin-bottom:16px;">${companion.prompt}</p>
                 ${talked
-                  ? `<div class="briefing-box"><strong style="color:var(--success);">✓ Conversation Completed This Chapter</strong><p class="muted-sub" style="margin-top:4px;">Your personal choices have shaped Napoleon’s stats and bonds for the battle ahead.</p></div>`
+                  ? `<div class="briefing-box"><strong style="color:var(--success);">✓ Conversation Completed This Chapter</strong><p class="muted-sub" style="margin-top:4px;">Your personal choices have shaped your hero attributes for the duel ahead.</p></div>`
                   : `<div class="choice-list">
                       ${companion.replies.map((r, i) => `
                         <button class="choice-btn btn-tent-reply" data-idx="${i}">
@@ -507,6 +486,20 @@
                     </div>`}
               </div>
             ` : ''}
+
+            <h3 style="font-family:var(--font-display);color:var(--gold-bright);margin-bottom:6px;">All 6 Unlocked Weapons (Hotkeys 1–6)</h3>
+            <div class="weapons-arsenal-grid">
+              ${weaponsList.map((w, idx) => `
+                <div class="weapon-arsenal-card">
+                  <div class="data-card-head">
+                    <strong>[${idx + 1}] ${w.name}</strong>
+                    <span class="badge-gold" style="background:rgba(79,193,122,0.22);color:#72e89d;">UNLOCKED</span>
+                  </div>
+                  <div class="muted-sub">${w.kind.toUpperCase()} • DMG ${w.damage} • RNG ${w.range}</div>
+                  <p class="mini-stats">${w.desc}</p>
+                </div>
+              `).join('')}
+            </div>
           </div>
         </div>
       `;
@@ -533,38 +526,46 @@
       const chap = NG.campaign.getCurrentChapter();
       const pane = document.getElementById('tab-story');
 
+      const isMC = st.storyMode === 'montecristo';
+      const totalChapters = NG.campaign.getChaptersList().length;
+
       if (st.chapterPhase === 'complete') {
         const wonWaterloo = st.endingReached === 'imperial_ascendant';
+        const wonMC = st.endingReached === 'montecristo_justice';
         const victories = Object.values(st.completedChapters).filter((x) => x.outcome === 'victory').length;
         pane.innerHTML = `
           <div class="story-card">
-            <span class="badge-gold">${wonWaterloo ? 'ALTERNATE HISTORY LEGACY' : 'ST. HELENA MEMOIRS • 1821'}</span>
+            <span class="badge-gold">${isMC ? 'COUNT OF MONTE CRISTO FINALE' : wonWaterloo ? 'ALTERNATE HISTORY LEGACY' : 'ST. HELENA MEMOIRS • 1821'}</span>
             <h2 style="font-family:var(--font-display);margin:10px 0;color:var(--gold-bright);">
-              ${wonWaterloo ? 'The Eagle Triumphant Over Europe' : 'The Rock of St. Helena & Immortal Legacy'}
+              ${isMC
+                ? (wonMC ? 'Vengeance Fulfilled: Wait and Hope' : 'Shadow of the Emperor')
+                : (wonWaterloo ? 'The Eagle Triumphant Over Europe' : 'The Rock of St. Helena & Immortal Legacy')}
             </h2>
             <p class="story-prose">
-              ${wonWaterloo
-                ? 'Against all odds, the Old Guard crested Mont-Saint-Jean and broke Europe’s Seventh Coalition. Your Code Napoléon stands unshaken from Paris to Warsaw, and history bends beneath the Emperor’s baton.'
-                : 'Beneath the Atlantic winds of Longwood House on St. Helena, you dictate the story of your sixty battles and the Civil Code. On May 5, 1821, your final whispered words echo: "France, the army, head of the army, Joséphine."'}
+              ${isMC
+                ? 'Having escaped the dungeons of Château d’If, crossed blades with Fernand Mondego in Paris, and faced Emperor Napoleon Bonaparte himself in single combat, Edmond Dantès seals his legend across Europe. "All human wisdom is summed up in two words: Wait and hope."'
+                : (wonWaterloo
+                  ? 'Against all odds, the Old Guard crested Mont-Saint-Jean and broke Europe’s Seventh Coalition. Your personal valor stands unshaken from Paris to Warsaw.'
+                  : 'Beneath the Atlantic winds of Longwood House on St. Helena, you dictate the story of your sixty battles. On May 5, 1821, your final whispered words echo: "France, the army, head of the army, Joséphine."')}
             </p>
             <div class="outcome-stats-grid">
-              <div class="outcome-stat"><span>Chapters Won</span><strong>${victories} / 10</strong></div>
-              <div class="outcome-stat"><span>Final Authority</span><strong>${st.authority}%</strong></div>
-              <div class="outcome-stat"><span>Reforms Enacted</span><strong>${Object.keys(st.unlockedReforms).length}</strong></div>
+              <div class="outcome-stat"><span>Chapters Won</span><strong>${victories} / ${totalChapters}</strong></div>
+              <div class="outcome-stat"><span>Hero Level</span><strong>Lv.${st.hero.level}</strong></div>
+              <div class="outcome-stat"><span>Duels &amp; Kills</span><strong>${st.hero.personalKills}</strong></div>
               <div class="outcome-stat"><span>Treasury</span><strong>${st.gold} F</strong></div>
             </div>
             <div class="btn-row">
-              <button id="btn-replay-new-life" class="btn btn-gold">Begin Another Life Path</button>
-              <button id="btn-ending-skirmish" class="btn btn-outline">Fight Multiplayer Arena</button>
+              <button id="btn-replay-new-life" class="btn btn-gold">Replay This Story</button>
+              <button id="btn-ending-skirmish" class="btn btn-outline">Enter 1-on-1 PvP Arena</button>
             </div>
           </div>
         `;
         document.getElementById('btn-replay-new-life').onclick = () => {
-          NG.campaign.createNewCampaign();
+          NG.campaign.createNewCampaign(st.storyMode || 'napoleon');
           this.renderCampaignHub();
         };
         document.getElementById('btn-ending-skirmish').onclick = () => {
-          this.setLobbyMode('hotseat');
+          this.setLobbyMode('skirmish');
           this.showScreen('lobby');
         };
         return;
@@ -596,41 +597,44 @@
           };
         });
       } else {
-        // War Council / Pre-Battle Briefing
         const map = NG.BATTLE_MAPS[chap.mapId];
         const rival = NG.RIVAL_GENERALS[chap.rivalGeneral];
-        const enemyFac = NG.FACTIONS[chap.enemyFaction];
-        const pRoster = NG.campaign.buildPlayerBattleFleet();
+        const enemyFac = NG.FACTIONS[chap.enemyFaction] || NG.FACTIONS.france;
+        const duelModeText = chap.isPureDuel
+          ? 'PURE 1-ON-1 HERO DUEL (No Armies — Pure Skill, Parry & All 6 Weapons)'
+          : 'DIRECT HERO ACTION (Support Armies Fight Autonomously When Called with [E])';
 
         pane.innerHTML = `
           <div class="story-card">
-            <span class="badge-gold">IMPERIAL WAR COUNCIL • READY FOR BATTLE</span>
+            <span class="badge-gold">${chap.isPureDuel ? '1-ON-1 DUEL BRIEFING' : 'ACTION COMBAT BRIEFING'}</span>
             <h2 style="font-family:var(--font-display);font-size:24px;margin:10px 0;color:var(--ivory);">${map.name}</h2>
-            <p class="muted-sub">Opposing Commander: <strong>${rival ? rival.name : 'Coalition Command'}</strong> (${enemyFac.name}) • Weather: <strong>${map.weather.toUpperCase()}</strong></p>
+            <p class="muted-sub">Rival Boss: <strong>${chap.rivalLabel || (rival ? rival.name : 'Rival Commander')}</strong> (${enemyFac.name}) • Weather: <strong>${map.weather.toUpperCase()}</strong></p>
 
             <div class="briefing-box">
-              <strong style="color:var(--gold-bright);display:block;margin-bottom:6px;">Tactical Objectives &amp; Intelligence</strong>
+              <strong style="color:var(--gold-bright);display:block;margin-bottom:6px;">${duelModeText}</strong>
               <p style="font-size:14px;line-height:1.5;">${chap.battleBriefing}</p>
             </div>
 
             <div class="briefing-grid">
               <div class="mini-list-card">
-                <h4>Your Deployed Grande Armée (${pRoster.length} Formations)</h4>
+                <h4>Your Combat Controls</h4>
                 <ul>
-                  ${pRoster.map((u) => `<li>• ${u.name} ${u.marshalId ? '★' : ''}</li>`).join('')}
+                  <li>• <strong>1–6</strong>: All 6 Weapons Unlocked (Saber, Twin Pistols, Musket, Baker Rifle, Scimitar, Grenades)</li>
+                  <li>• <strong>Left-Click</strong>: Attack / Fire • <strong>Right-Click Hold</strong>: Parry (Steel) / Zoom Aim (Guns)</li>
+                  <li>• <strong>T</strong>: Mount / Dismount Horse • <strong>Space</strong>: Leap Dodge • <strong>E</strong>: Call Autonomous Army</li>
                 </ul>
               </div>
               <div class="mini-list-card">
-                <h4>Enemy Sighted Forces (${chap.enemyRoster.length} Formations)</h4>
+                <h4>Duel Stakes</h4>
                 <ul>
-                  ${chap.enemyRoster.map((u) => `<li>• ${u.name}</li>`).join('')}
+                  <li>• Boss Target: <strong>${chap.rivalLabel || (rival ? rival.name : 'Enemy Commander')}</strong></li>
+                  <li>• Combat Focus: <strong>${chap.isPureDuel ? 'Strict 1-on-1 Duel' : 'Hero vs Rival + Autonomous Vanguard'}</strong></li>
                 </ul>
               </div>
             </div>
 
-            <p class="muted-sub" style="margin-bottom:12px;">Tip: Visit the <strong>Grande Armée Camp</strong> and <strong>Reforms</strong> tabs above to reinforce veterans or enact Code Napoléon decrees before launching!</p>
             <div class="btn-row">
-              <button id="btn-launch-chapter-battle" class="btn btn-gold btn-lg">⚔ Sound the Advance — Launch Battle!</button>
+              <button id="btn-launch-chapter-battle" class="btn btn-gold btn-lg">⚔ Enter 3D Combat — Fight Now!</button>
             </div>
           </div>
         `;
@@ -807,7 +811,13 @@
       mapSel.innerHTML = Object.values(NG.BATTLE_MAPS)
         .map((m) => `<option value="${m.id}">${m.name} (${m.date})</option>`)
         .join('');
-      mapSel.value = this.lobby.mapId;
+      if (NG.BATTLE_MAPS[this.lobby.mapId]) mapSel.value = this.lobby.mapId;
+
+      const wepSel = document.getElementById('lobby-p1-weapon');
+      if (wepSel && NG.WEAPONS) {
+        wepSel.innerHTML = NG.WEAPONS.map((w, i) => `<option value="${w.id}">[${i + 1}] ${w.name} (${w.kind.toUpperCase()})</option>`).join('');
+        wepSel.value = this.lobby.p1Weapon || 'saber';
+      }
 
       const facOpts = Object.values(NG.FACTIONS)
         .map((f) => `<option value="${f.id}">${f.name}</option>`)
@@ -835,7 +845,7 @@
       let spent = 0;
       const budget = this.lobby.budget;
       let guard = 0;
-      while (spent < budget * 0.85 && roster.length < 7 && guard < 25) {
+      while (spent < budget * 0.72 && roster.length < 5 && guard < 25) {
         const pick = catalog[guard % catalog.length];
         if (pick && spent + pick.cost <= budget) {
           roster.push({ type: pick.id, name: pick.name });
@@ -857,9 +867,9 @@
       document.getElementById('lobby-p2-controls').classList.toggle('hidden', !isLocalDual);
       document.getElementById('lobby-remote-chat').classList.toggle('hidden', isLocalDual);
 
-      document.getElementById('draft-p1-title').textContent = mode === 'hotseat' ? '2. Player 1 Army' : '2. Draft Your Army';
+      document.getElementById('draft-p1-title').textContent = mode === 'hotseat' ? '2. Player 1 Fighter' : '2. Your Fighter';
       document.getElementById('draft-p2-title').textContent =
-        mode === 'hotseat' ? '3. Player 2 Army' : mode === 'skirmish' ? '3. AI Opponent Army' : '3. Remote Opponent & Dispatches';
+        mode === 'hotseat' ? '3. Player 2 Fighter' : mode === 'skirmish' ? '3. Opponent Champion' : '3. Remote Opponent & Dispatches';
 
       this._renderConnectionBox();
       this._renderLobbyDraft();
@@ -964,10 +974,40 @@
     },
 
     _renderLobbyDraft() {
-      this._renderSingleDraft(1);
-      if (this.lobby.mode === 'hotseat' || this.lobby.mode === 'skirmish') {
-        this._renderSingleDraft(2);
+      const isPure = this.lobby.combatFormat !== 'vanguard';
+      const p1RosterEl = document.getElementById('lobby-p1-roster');
+      const p2RosterEl = document.getElementById('lobby-p2-roster');
+      const p1Badge = document.getElementById('draft-p1-budget');
+      const p2Badge = document.getElementById('draft-p2-budget');
+
+      const personaLabel = this.lobby.p1Persona === 'montecristo'
+        ? 'Edmond Dantès (Count of Monte Cristo)'
+        : 'Napoleon Bonaparte (The Emperor)';
+      const wep = (NG.WEAPONS || []).find((w) => w.id === (this.lobby.p1Weapon || 'saber'));
+
+      if (p1Badge) p1Badge.textContent = isPure ? '1-ON-1 DUEL' : 'HERO + AUTO ARMY';
+      if (p2Badge) p2Badge.textContent = isPure ? 'BOSS DUEL' : 'AUTO VANGUARD';
+
+      if (p1RosterEl) {
+        p1RosterEl.innerHTML = `
+          <div class="draft-item"><strong>Hero:</strong><span>${personaLabel}</span></div>
+          <div class="draft-item"><strong>Arsenal:</strong><span>All 6 Weapons Unlocked (Start: ${wep ? wep.name : 'Saber'})</span></div>
+          <div class="draft-item"><strong>Format:</strong><span>${isPure ? 'Strict 1-on-1 Hero Duel (Zero RTS Micromanagement)' : `${this.lobby.p1Roster.length} Autonomous Units (Rally on [E])`}</span></div>
+        `;
       }
+
+      if (p2RosterEl) {
+        const rivalLabel = this.lobby.p2Rival === 'napoleon'
+          ? 'Napoleon Bonaparte (Boss Duel)'
+          : this.lobby.p2Rival === 'montecristo'
+            ? 'Fernand Mondego / Duelist'
+            : 'Coalition Commander';
+        p2RosterEl.innerHTML = `
+          <div class="draft-item"><strong>Opponent:</strong><span>${this.lobby.mode === 'hotseat' ? 'Player 2 Hero' : rivalLabel}</span></div>
+          <div class="draft-item"><strong>Stance:</strong><span>${isPure ? 'Single-Combat Master (850–960 HP)' : `Autonomous Commander + ${this.lobby.p2Roster.length} Regiments`}</span></div>
+        `;
+      }
+
       const launchBtn = document.getElementById('btn-launch-multiplayer');
       const isNet = ['broadcast', 'peerjs', 'manual_rtc'].includes(this.lobby.mode);
       if (isNet) {
@@ -976,65 +1016,15 @@
           launchBtn.textContent = 'Waiting for Opponent Connection...';
         } else if (NG.multiplayer.role === 'guest') {
           launchBtn.disabled = false;
-          launchBtn.textContent = this.lobby.p2Ready ? '✓ Ready! Waiting for Host Launch' : 'Mark Army Ready!';
+          launchBtn.textContent = this.lobby.p2Ready ? '✓ Ready! Waiting for Host Launch' : 'Mark Duelist Ready!';
         } else {
           launchBtn.disabled = !this.lobby.p2Ready;
-          launchBtn.textContent = this.lobby.p2Ready ? '⚔ Launch Online PvP Battle!' : 'Waiting for Guest to Ready Up...';
+          launchBtn.textContent = this.lobby.p2Ready ? '⚔ Launch Online 1v1 PvP!' : 'Waiting for Guest to Ready Up...';
         }
       } else {
         launchBtn.disabled = false;
-        launchBtn.textContent = '⚔ Launch Battle!';
+        launchBtn.textContent = isPure ? '⚔ Launch 1-on-1 3D Duel!' : '⚔ Enter 3D Battlefield!';
       }
-    },
-
-    _renderSingleDraft(playerNum) {
-      const fac = playerNum === 1 ? this.lobby.p1Faction : this.lobby.p2Faction;
-      const roster = playerNum === 1 ? this.lobby.p1Roster : this.lobby.p2Roster;
-      const catalog = this._getFactionUnitCatalog(fac);
-      const spent = roster.reduce((s, r) => s + (NG.UNIT_TYPES[r.type]?.cost || 0), 0);
-
-      document.getElementById(`draft-p${playerNum}-budget`).textContent = `${spent} / ${this.lobby.budget} F`;
-      const shopEl = document.getElementById(`lobby-p${playerNum}-shop`);
-      shopEl.innerHTML = catalog.map((u) => `
-        <div class="draft-item">
-          <div>
-            <strong>${u.name}</strong>
-            <span class="muted-sub"> (${u.cost} F • ${u.category})</span>
-          </div>
-          <button class="btn btn-outline btn-sm btn-draft-add" data-p="${playerNum}" data-type="${u.id}" ${spent + u.cost > this.lobby.budget || roster.length >= 10 ? 'disabled' : ''}>+ Add</button>
-        </div>
-      `).join('');
-
-      const rosEl = document.getElementById(`lobby-p${playerNum}-roster`);
-      rosEl.innerHTML = roster.map((r, idx) => `
-        <div class="draft-item">
-          <span>${idx + 1}. ${r.name}</span>
-          <button class="btn btn-ghost btn-sm btn-draft-rem" data-p="${playerNum}" data-idx="${idx}">✕</button>
-        </div>
-      `).join('');
-
-      shopEl.querySelectorAll('.btn-draft-add').forEach((b) => {
-        b.onclick = () => {
-          NG.sound.playClick();
-          const p = Number(b.dataset.p);
-          const def = NG.UNIT_TYPES[b.dataset.type];
-          if (p === 1) this.lobby.p1Roster.push({ type: def.id, name: def.name });
-          else this.lobby.p2Roster.push({ type: def.id, name: def.name });
-          this._renderLobbyDraft();
-          this._syncLobbyConfig();
-        };
-      });
-
-      rosEl.querySelectorAll('.btn-draft-rem').forEach((b) => {
-        b.onclick = () => {
-          const p = Number(b.dataset.p);
-          const idx = Number(b.dataset.idx);
-          if (p === 1) this.lobby.p1Roster.splice(idx, 1);
-          else this.lobby.p2Roster.splice(idx, 1);
-          this._renderLobbyDraft();
-          this._syncLobbyConfig();
-        };
-      });
     },
 
     _setupMultiplayerListeners() {
@@ -1060,13 +1050,16 @@
           } else if (msg.type === 'lobby_sync') {
             if (NG.multiplayer.role === 'guest') {
               this.lobby.mapId = msg.mapId;
-              this.lobby.budget = msg.budget;
+              this.lobby.combatFormat = msg.combatFormat || 'pure_duel';
               this.lobby.weather = msg.weather;
               this.lobby.p1Faction = msg.hostFaction;
               this.lobby.p1Roster = msg.hostRoster;
-              document.getElementById('lobby-map-select').value = msg.mapId;
-              document.getElementById('lobby-budget-select').value = String(msg.budget);
-              document.getElementById('lobby-weather-select').value = msg.weather;
+              const mapEl = document.getElementById('lobby-map-select');
+              const fmtEl = document.getElementById('lobby-format-select');
+              const weaEl = document.getElementById('lobby-weather-select');
+              if (mapEl) mapEl.value = msg.mapId;
+              if (fmtEl) fmtEl.value = this.lobby.combatFormat;
+              if (weaEl) weaEl.value = msg.weather;
             } else {
               this.lobby.p2Faction = msg.guestFaction;
               this.lobby.p2Roster = msg.guestRoster;
@@ -1090,7 +1083,7 @@
         NG.multiplayer.send({
           type: 'lobby_sync',
           mapId: this.lobby.mapId,
-          budget: this.lobby.budget,
+          combatFormat: this.lobby.combatFormat,
           weather: this.lobby.weather,
           hostFaction: this.lobby.p1Faction,
           hostRoster: this.lobby.p1Roster
@@ -1124,6 +1117,35 @@
     },
 
     _launchLobbyBattle() {
+      const isPure = this.lobby.combatFormat !== 'vanguard';
+      const isMC = this.lobby.p1Persona === 'montecristo';
+      const rivalIsNap = this.lobby.p2Rival === 'napoleon';
+      const p1Hero = {
+        type: 'commander_napoleon',
+        name: isMC ? 'Edmond Dantès (Monte Cristo)' : 'Napoleon Bonaparte',
+        uniformStyle: isMC ? 'montecristo' : 'emperor',
+        bossHp: isPure ? 840 : undefined,
+        weaponId: this.lobby.p1Weapon || 'saber',
+        marshalId: 'napoleon'
+      };
+      const p2Hero = {
+        type: 'commander_coalition',
+        name: this.lobby.mode === 'hotseat'
+          ? 'Player 2 Champion'
+          : rivalIsNap
+            ? 'Napoleon Bonaparte (Boss)'
+            : this.lobby.p2Rival === 'montecristo'
+              ? 'Fernand Mondego'
+              : 'Coalition Commander',
+        uniformStyle: rivalIsNap ? 'emperor' : (this.lobby.p2Rival === 'montecristo' ? 'montecristo' : 'emperor'),
+        bossHp: isPure ? 920 : undefined,
+        weaponId: 'saber',
+        marshalId: rivalIsNap ? 'napoleon' : 'ney'
+      };
+
+      const p1List = isPure ? [p1Hero] : [p1Hero, ...this.lobby.p1Roster];
+      const p2List = isPure ? [p2Hero] : [p2Hero, ...this.lobby.p2Roster];
+
       const isNet = ['broadcast', 'peerjs', 'manual_rtc'].includes(this.lobby.mode);
       if (isNet) {
         if (NG.multiplayer.role === 'guest') {
@@ -1132,44 +1154,72 @@
           this._renderLobbyDraft();
           return;
         }
-        // Host starts online PvP battle
         const config = {
           mode: 'p2p_host',
+          isPureDuel: isPure,
+          isDuelFocus: true,
+          startingWeapon: this.lobby.p1Weapon || 'saber',
           mapId: this.lobby.mapId,
           weather: this.lobby.weather === 'map_default' ? null : this.lobby.weather,
           playerFaction: this.lobby.p1Faction,
           enemyFaction: this.lobby.p2Faction,
-          playerRoster: [
-            { type: 'commander_napoleon', name: 'Host General', marshalId: 'napoleon' },
-            ...this.lobby.p1Roster
-          ],
-          enemyRoster: [
-            { type: 'commander_coalition', name: 'Opponent General', marshalId: 'napoleon' },
-            ...this.lobby.p2Roster
-          ]
+          playerRoster: p1List,
+          enemyRoster: p2List
         };
         NG.multiplayer.send({ type: 'start_battle', config });
         this.launchBattleEngine(config, 0);
         return;
       }
 
-      // Hotseat or Solo Skirmish
       const config = {
         mode: this.lobby.mode === 'hotseat' ? 'hotseat' : 'skirmish',
+        isPureDuel: isPure,
+        isDuelFocus: true,
+        startingWeapon: this.lobby.p1Weapon || 'saber',
         mapId: this.lobby.mapId,
         weather: this.lobby.weather === 'map_default' ? null : this.lobby.weather,
         playerFaction: this.lobby.p1Faction,
         enemyFaction: this.lobby.p2Faction,
-        playerRoster: [
-          { type: 'commander_napoleon', name: 'Player 1 Headquarters', marshalId: 'napoleon' },
-          ...this.lobby.p1Roster
-        ],
-        enemyRoster: [
-          { type: 'commander_coalition', name: this.lobby.mode === 'hotseat' ? 'Player 2 Headquarters' : 'Coalition Staff', marshalId: 'ney' },
-          ...this.lobby.p2Roster
-        ]
+        playerRoster: p1List,
+        enemyRoster: p2List
       };
       this.launchBattleEngine(config, 0);
+    },
+
+    launchDuelVsNapoleon() {
+      const heroMods = NG.campaign.state ? NG.campaign.getCampaignModifiers() : {};
+      this.launchBattleEngine({
+        mode: 'skirmish',
+        quickDuel: true,
+        isPureDuel: true,
+        isDuelFocus: true,
+        startingWeapon: 'saber',
+        mapId: NG.BATTLE_MAPS.montecristo_duel ? 'montecristo_duel' : 'waterloo_1815',
+        weather: 'clear',
+        modifiers: heroMods,
+        playerFaction: 'france',
+        enemyFaction: 'britain',
+        playerRoster: [
+          {
+            type: 'commander_napoleon',
+            name: 'Edmond Dantès (Monte Cristo)',
+            uniformStyle: 'montecristo',
+            bossHp: 840,
+            weaponId: 'saber',
+            marshalId: 'napoleon'
+          }
+        ],
+        enemyRoster: [
+          {
+            type: 'commander_coalition',
+            name: 'Napoleon Bonaparte (Emperor)',
+            uniformStyle: 'emperor',
+            bossHp: 960,
+            weaponId: 'saber',
+            marshalId: 'napoleon'
+          }
+        ]
+      }, 0);
     },
 
     _startNetworkGuestBattle(hostConfig) {
@@ -1187,6 +1237,8 @@
         mode: 'campaign',
         mapId: chap.mapId,
         chapter: chap,
+        isPureDuel: !!chap.isPureDuel,
+        isDuelFocus: !!chap.isDuelFocus || (NG.campaign.state?.storyMode === 'montecristo'),
         modifiers: mods,
         playerFaction: 'france',
         enemyFaction: chap.enemyFaction,
@@ -1208,7 +1260,8 @@
       const canvas = oldCanvas.cloneNode(false);
       oldCanvas.parentNode.replaceChild(canvas, oldCanvas);
 
-      this.heroWeapon = 'saber';
+      this.heroWeapon = config.startingWeapon || 'saber';
+      this.lastConfig = config;
       this.rightAimHeld = false;
       try {
         if (NG.BattleRenderer3D && global.THREE) {
@@ -1219,6 +1272,12 @@
       } catch (err) {
         this.renderer = new NG.BattleRenderer(canvas, this.engine, viewTeam);
       }
+
+      if (this.renderer.tacticalTarget) {
+        this.renderer.cameraMode = 'tps';
+        if (this.renderer.centerOnHero) this.renderer.centerOnHero(true);
+      }
+      this._dispatchBattleCommand(viewTeam, { type: 'hero_weapon', weaponId: this.heroWeapon });
 
       this.engine.onMidBattleBanner = (ev) => {
         const ban = document.getElementById('battle-event-banner');
@@ -1233,15 +1292,25 @@
       };
 
       // Setup HUD Labels
+      const h0 = this.engine.getHero ? this.engine.getHero(0) : null;
+      const h1 = this.engine.getHero ? this.engine.getHero(1) : null;
       document.getElementById('battle-title').textContent = this.engine.map.name;
       document.getElementById('battle-weather-badge').textContent = this.engine.weather.toUpperCase();
-      document.getElementById('hud-p1-name').textContent = NG.FACTIONS[this.engine.playerFaction]?.shortName.toUpperCase() || 'TEAM 1';
-      document.getElementById('hud-p2-name').textContent = NG.FACTIONS[this.engine.enemyFaction]?.shortName.toUpperCase() || 'TEAM 2';
+      document.getElementById('hud-p1-name').textContent = (this.engine.isPureDuel && h0)
+        ? h0.name.split(' (')[0].toUpperCase()
+        : (NG.FACTIONS[this.engine.playerFaction]?.shortName.toUpperCase() || 'TEAM 1');
+      document.getElementById('hud-p2-name').textContent = (this.engine.isPureDuel && h1)
+        ? h1.name.split(' (')[0].toUpperCase()
+        : (NG.FACTIONS[this.engine.enemyFaction]?.shortName.toUpperCase() || 'TEAM 2');
 
       const isHotseat = this.engine.hotseat.active;
       document.getElementById('realtime-controls').classList.toggle('hidden', isHotseat || this.engine.mode === 'p2p_client');
       document.getElementById('hotseat-controls').classList.toggle('hidden', !isHotseat);
-      document.getElementById('battle-mode-label').textContent = isHotseat ? 'WEGO HOTSEAT' : this.engine.mode.startsWith('p2p') ? 'ONLINE PVP' : 'REAL-TIME';
+      document.getElementById('battle-mode-label').textContent = isHotseat
+        ? 'WEGO HOTSEAT'
+        : this.engine.isPureDuel
+          ? '1-ON-1 DUEL'
+          : this.engine.mode.startsWith('p2p') ? 'ONLINE PVP' : 'ACTION COMBAT';
       document.getElementById('hotseat-curtain').classList.add('hidden');
       document.getElementById('modal-outcome').classList.add('hidden');
 
@@ -1255,7 +1324,6 @@
       this._updateCrosshairVisibility();
       if (this.renderer.resize) setTimeout(() => this.renderer.resize(), 40);
       this._renderBattleHUD();
-      this._renderSelectionPanel();
 
       this.lastFrameTime = performance.now();
       this.hudTimer = 0;
@@ -1328,21 +1396,31 @@
       this._renderBattleHUD();
     },
 
-    _syncCameraModeBtn() {
-      const btn = document.getElementById('btn-camera-mode');
-      if (!btn || !this.renderer) return;
-      if (this.renderer.tacticalTarget) {
-        btn.textContent = this.renderer.cameraMode === 'tps' ? 'Cam: 3D Horseback [Tab]' : 'Cam: 3D Tactical [Tab]';
-      } else {
-        btn.textContent = this.renderer.cameraMode === 'hero' ? 'Cam: Follow Napoleon [Tab]' : 'Cam: Tactical Map [Tab]';
+    _selectHeroWeapon(weaponId) {
+      this.heroWeapon = weaponId;
+      if (this.engine) {
+        const t = this._getActiveCommandTeam();
+        this._dispatchBattleCommand(t, { type: 'hero_weapon', weaponId });
+        const wDef = (NG.WEAPONS || []).find((x) => x.id === weaponId);
+        if (this.renderer) {
+          this.renderer.aiming = !!(this.rightAimHeld && wDef && wDef.kind !== 'melee');
+        }
       }
+      this._updateCrosshairVisibility();
+      this._renderBattleHUD();
+    },
+
+    _syncCameraModeBtn() {
       this._updateCrosshairVisibility();
     },
 
     _updateCrosshairVisibility() {
       const ch = document.getElementById('tps-crosshair');
       if (!ch || !this.renderer) return;
-      const show = this.renderer.cameraMode === 'tps' && (this.rightAimHeld || this.heroWeapon === 'pistol' || document.pointerLockElement === document.getElementById('battle-canvas'));
+      const wDef = (NG.WEAPONS || []).find((x) => x.id === (this.heroWeapon || 'saber'));
+      const isRanged = wDef && wDef.kind !== 'melee';
+      const show = (isRanged && (this.rightAimHeld || document.pointerLockElement === document.getElementById('battle-canvas')))
+        || (this.rightAimHeld && isRanged);
       ch.classList.toggle('hidden', !show);
     },
 
@@ -1357,15 +1435,18 @@
     _handleCameraKeys(dt) {
       if (!this.renderer || !this.engine || this.currentScreen !== 'battle') return;
       const activeTeam = this._getActiveCommandTeam();
+      const wDef = (NG.WEAPONS || []).find((x) => x.id === (this.heroWeapon || 'saber'));
+      const isMelee = !wDef || wDef.kind === 'melee';
 
-      if (this.renderer.cameraMode === 'tps' && this.renderer.tacticalTarget) {
+      if (this.renderer.tacticalTarget) {
+        this.renderer.cameraMode = 'tps';
         // Arrow keys smoothly orbit the GTA Over-the-Shoulder camera!
         if (this.keysPressed['arrowleft']) this.renderer.camYaw -= 2.2 * dt;
         if (this.keysPressed['arrowright']) this.renderer.camYaw += 2.2 * dt;
         if (this.keysPressed['arrowup']) this.renderer.camPitch = Math.max(-0.22, this.renderer.camPitch - 1.3 * dt);
         if (this.keysPressed['arrowdown']) this.renderer.camPitch = Math.min(0.68, this.renderer.camPitch + 1.3 * dt);
 
-        // WASD rides Marengo relative to Camera Yaw!
+        // WASD rides relative to Camera Yaw!
         let fwd = 0;
         let strafe = 0;
         if (this.keysPressed['w']) fwd += 1;
@@ -1384,47 +1465,33 @@
             dx,
             dy,
             sprint: !!this.keysPressed['shift'],
-            aiming: this.rightAimHeld || this.heroWeapon === 'pistol',
+            aiming: this.rightAimHeld && !isMelee,
+            parrying: this.rightAimHeld && isMelee,
             aimFacing: yaw
           });
-          this.wasHeroMoving = moving;
+          this.wasHeroMoving = moving || this.rightAimHeld;
         }
-        return;
-      }
-
-      if (this.renderer.cameraMode === 'tactical' && this.renderer.tacticalTarget) {
-        const panSpd = 380;
-        if (this.keysPressed['w'] || this.keysPressed['arrowup']) this.renderer.tacticalTarget.z -= panSpd * dt;
-        if (this.keysPressed['s'] || this.keysPressed['arrowdown']) this.renderer.tacticalTarget.z += panSpd * dt;
-        if (this.keysPressed['a'] || this.keysPressed['arrowleft']) this.renderer.tacticalTarget.x -= panSpd * dt;
-        if (this.keysPressed['d'] || this.keysPressed['arrowright']) this.renderer.tacticalTarget.x += panSpd * dt;
         return;
       }
 
       // 2D Fallback mode
-      const panSpd = 520 / (this.renderer.camera.zoom || 1);
-      if (this.renderer.cameraMode === 'hero') {
-        let dx = 0;
-        let dy = 0;
-        if (this.keysPressed['w'] || this.keysPressed['arrowup']) dy -= 1;
-        if (this.keysPressed['s'] || this.keysPressed['arrowdown']) dy += 1;
-        if (this.keysPressed['a'] || this.keysPressed['arrowleft']) dx -= 1;
-        if (this.keysPressed['d'] || this.keysPressed['arrowright']) dx += 1;
-        const moving = dx !== 0 || dy !== 0;
-        if (moving || this.wasHeroMoving) {
-          this._dispatchBattleCommand(activeTeam, {
-            type: 'hero_move',
-            dx,
-            dy,
-            sprint: !!this.keysPressed['shift']
-          });
-          this.wasHeroMoving = moving;
-        }
-      } else {
-        if (this.keysPressed['w'] || this.keysPressed['arrowup']) this.renderer.camera.y -= panSpd * dt;
-        if (this.keysPressed['s'] || this.keysPressed['arrowdown']) this.renderer.camera.y += panSpd * dt;
-        if (this.keysPressed['a'] || this.keysPressed['arrowleft']) this.renderer.camera.x -= panSpd * dt;
-        if (this.keysPressed['d'] || this.keysPressed['arrowright']) this.renderer.camera.x += panSpd * dt;
+      let dx = 0;
+      let dy = 0;
+      if (this.keysPressed['w'] || this.keysPressed['arrowup']) dy -= 1;
+      if (this.keysPressed['s'] || this.keysPressed['arrowdown']) dy += 1;
+      if (this.keysPressed['a'] || this.keysPressed['arrowleft']) dx -= 1;
+      if (this.keysPressed['d'] || this.keysPressed['arrowright']) dx += 1;
+      const moving = dx !== 0 || dy !== 0;
+      if (moving || this.wasHeroMoving || this.rightAimHeld) {
+        this._dispatchBattleCommand(activeTeam, {
+          type: 'hero_move',
+          dx,
+          dy,
+          sprint: !!this.keysPressed['shift'],
+          aiming: this.rightAimHeld && !isMelee,
+          parrying: this.rightAimHeld && isMelee
+        });
+        this.wasHeroMoving = moving || this.rightAimHeld;
       }
     },
 
@@ -1434,13 +1501,25 @@
       canvas.onmousedown = (e) => {
         if (!this.renderer || !this.engine) return;
         const activeTeam = this._getActiveCommandTeam();
+        const wDef = (NG.WEAPONS || []).find((x) => x.id === (this.heroWeapon || 'saber'));
+        const isMelee = !wDef || wDef.kind === 'melee';
 
-        // GTA 3D Horseback Over-the-Shoulder Controls
-        if (this.renderer.cameraMode === 'tps' && this.renderer.tacticalTarget) {
+        if (this.renderer.tacticalTarget) {
+          this.renderer.cameraMode = 'tps';
           if (e.button === 2) {
             this.rightAimHeld = true;
-            this.renderer.aiming = true;
+            this.renderer.aiming = !isMelee;
+            this._dispatchBattleCommand(activeTeam, {
+              type: 'hero_move',
+              dx: 0,
+              dy: 0,
+              sprint: false,
+              aiming: !isMelee,
+              parrying: isMelee,
+              aimFacing: this.renderer.camYaw
+            });
             this._updateCrosshairVisibility();
+            this._renderBattleHUD();
             return;
           }
           if (e.button === 1) {
@@ -1451,85 +1530,41 @@
           if (e.button === 0) {
             const hero = this.engine.getHero(activeTeam);
             if (!hero) return;
-            const aimPt = document.pointerLockElement === canvas
+            this.tpsDragLook = { x: e.clientX, y: e.clientY, moved: 0 };
+            const aimPt = document.pointerLockElement === canvas || this.rightAimHeld
               ? this.renderer.getAimWorldPoint(0, 0)
-              : (this.rightAimHeld || this.heroWeapon === 'pistol'
-                ? this.renderer.getAimWorldPoint(0, 0)
-                : this.renderer.screenToWorld(e.clientX, e.clientY));
-
-            if (this.rightAimHeld || this.heroWeapon === 'pistol') {
-              this._dispatchBattleCommand(activeTeam, { type: 'hero_pistol', x: aimPt.x, y: aimPt.y });
-            } else {
-              // Swing Cavalry Saber! Also allow short-drag to orbit camera smoothly if cursor isn't locked
-              this.tpsDragLook = { x: e.clientX, y: e.clientY, moved: 0 };
-              const slashAng = document.pointerLockElement === canvas
-                ? this.renderer.camYaw
-                : Math.atan2(aimPt.y - hero.y, aimPt.x - hero.x);
-              this._dispatchBattleCommand(activeTeam, { type: 'hero_slash', angle: slashAng });
-            }
+              : this.renderer.screenToWorld(e.clientX, e.clientY);
+            const attackAngle = document.pointerLockElement === canvas
+              ? this.renderer.camYaw
+              : Math.atan2(aimPt.y - hero.y, aimPt.x - hero.x);
+            this._dispatchBattleCommand(activeTeam, {
+              type: 'hero_attack',
+              x: aimPt.x,
+              y: aimPt.y,
+              angle: attackAngle
+            });
             return;
           }
           return;
         }
 
-        if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
-          this.isPanning = true;
-          this.panStart = {
-            x: e.clientX,
-            y: e.clientY,
-            cx: this.renderer.tacticalTarget ? this.renderer.tacticalTarget.x : this.renderer.camera.x,
-            cy: this.renderer.tacticalTarget ? this.renderer.tacticalTarget.z : this.renderer.camera.y
-          };
-          return;
-        }
-
+        // 2D fallback pure hero click controls
         const world = this.renderer.screenToWorld(e.clientX, e.clientY);
-
-        if (e.button === 2 || (e.button === 0 && this.trackpadOrderMode && this.renderer.selectedIds.length > 0)) {
-          const clickedEnemy = this.engine.units.find(
-            (u) => u.team !== activeTeam && u.state !== 'destroyed' && Math.hypot(u.x - world.x, u.y - world.y) <= 34
-          );
-          if (clickedEnemy && this.renderer.selectedIds.length > 0) {
-            this._dispatchBattleCommand(activeTeam, {
-              type: 'attack',
-              unitIds: this.renderer.selectedIds.slice(),
-              targetId: clickedEnemy.id
-            });
-            NG.sound.playOrder();
-            this.engine.addFloatingText(clickedEnemy.x, clickedEnemy.y - 28, 'TARGET LOCKED', '#ff6e6e');
-            return;
-          }
-          if (this.trackpadOrderMode && e.button === 0) {
-            const clickedFriendly = this.engine.units.find(
-              (u) => u.team === activeTeam && u.state !== 'destroyed' && Math.hypot(u.x - world.x, u.y - world.y) <= 30
-            );
-            if (clickedFriendly) {
-              this.renderer.selectedIds = [clickedFriendly.id];
-              this._renderSelectionPanel();
-              return;
-            }
-          }
-          if (this.renderer.selectedIds.length > 0) {
-            this._dispatchBattleCommand(activeTeam, {
-              type: 'move',
-              unitIds: this.renderer.selectedIds.slice(),
-              x: world.x,
-              y: world.y
-            });
-            NG.sound.playOrder();
-          }
+        if (e.button === 2) {
+          this.rightAimHeld = true;
           return;
         }
-
         if (e.button === 0) {
-          this.renderer.dragBox = { x1: e.clientX, y1: e.clientY, x2: e.clientX, y2: e.clientY };
+          const hero = this.engine.getHero(activeTeam);
+          const ang = hero ? Math.atan2(world.y - hero.y, world.x - hero.x) : 0;
+          this._dispatchBattleCommand(activeTeam, { type: 'hero_attack', x: world.x, y: world.y, angle: ang });
         }
       };
 
       canvas.onmousemove = (e) => {
         if (!this.renderer) return;
 
-        if (this.renderer.cameraMode === 'tps' && this.renderer.tacticalTarget) {
+        if (this.renderer.tacticalTarget) {
           if (document.pointerLockElement === canvas) {
             this.renderer.camYaw += e.movementX * 0.0032;
             this.renderer.camPitch = Math.max(-0.22, Math.min(0.68, this.renderer.camPitch + e.movementY * 0.0028));
@@ -1549,22 +1584,6 @@
         }
 
         this.lastMouseWorld = this.renderer.screenToWorld(e.clientX, e.clientY);
-        if (this.isPanning && this.panStart) {
-          if (this.renderer.tacticalTarget) {
-            this.renderer.tacticalTarget.x = this.panStart.cx - (e.clientX - this.panStart.x) * 0.65;
-            this.renderer.tacticalTarget.z = this.panStart.cy - (e.clientY - this.panStart.y) * 0.65;
-          } else {
-            const dx = (e.clientX - this.panStart.x) / this.renderer.camera.zoom;
-            const dy = (e.clientY - this.panStart.y) / this.renderer.camera.zoom;
-            this.renderer.camera.x = this.panStart.cx - dx;
-            this.renderer.camera.y = this.panStart.cy - dy;
-          }
-          return;
-        }
-        if (this.renderer.dragBox) {
-          this.renderer.dragBox.x2 = e.clientX;
-          this.renderer.dragBox.y2 = e.clientY;
-        }
       };
 
       canvas.onmouseup = (e) => {
@@ -1572,58 +1591,21 @@
           this.rightAimHeld = false;
           if (this.renderer) this.renderer.aiming = false;
           this._updateCrosshairVisibility();
+          this._renderBattleHUD();
           return;
         }
         this.tpsDragLook = null;
         if (this.isPanning) {
           this.isPanning = false;
           this.panStart = null;
-          return;
         }
-        if (!this.renderer || !this.engine || !this.renderer.dragBox) return;
-
-        const box = this.renderer.dragBox;
-        this.renderer.dragBox = null;
-        const activeTeam = this._getActiveCommandTeam();
-        const dragDist = Math.hypot(box.x2 - box.x1, box.y2 - box.y1);
-
-        if (dragDist < 8) {
-          const world = this.renderer.screenToWorld(e.clientX, e.clientY);
-          const clicked = this.engine.units.find(
-            (u) => u.team === activeTeam && u.state !== 'destroyed' && Math.hypot(u.x - world.x, u.y - world.y) <= 34
-          );
-          if (clicked) {
-            if (e.ctrlKey) {
-              if (!this.renderer.selectedIds.includes(clicked.id)) this.renderer.selectedIds.push(clicked.id);
-            } else {
-              this.renderer.selectedIds = [clicked.id];
-            }
-          } else if (!this.trackpadOrderMode) {
-            this.renderer.selectedIds = [];
-          }
-        } else {
-          const p1 = this.renderer.screenToWorld(Math.min(box.x1, box.x2), Math.min(box.y1, box.y2));
-          const p2 = this.renderer.screenToWorld(Math.max(box.x1, box.x2), Math.max(box.y1, box.y2));
-          const minX = Math.min(p1.x, p2.x);
-          const maxX = Math.max(p1.x, p2.x);
-          const minY = Math.min(p1.y, p2.y);
-          const maxY = Math.max(p1.y, p2.y);
-          this.renderer.selectedIds = this.engine.units
-            .filter((u) => u.team === activeTeam && u.state !== 'destroyed' && u.x >= minX && u.x <= maxX && u.y >= minY && u.y <= maxY)
-            .map((u) => u.id);
-        }
-        this._renderSelectionPanel();
       };
 
       canvas.onwheel = (e) => {
         if (!this.renderer) return;
         e.preventDefault();
         if (this.renderer.tacticalTarget) {
-          if (this.renderer.cameraMode === 'tactical') {
-            this.renderer.tacticalTarget.dist = Math.max(180, Math.min(880, this.renderer.tacticalTarget.dist + e.deltaY * 0.4));
-          } else {
-            this.renderer.camDist = Math.max(24, Math.min(82, this.renderer.camDist + e.deltaY * 0.04));
-          }
+          this.renderer.camDist = Math.max(24, Math.min(82, this.renderer.camDist + e.deltaY * 0.04));
         } else {
           const factor = e.deltaY < 0 ? 1.1 : 0.91;
           this.renderer.camera.zoom = Math.max(0.42, Math.min(1.9, this.renderer.camera.zoom * factor));
@@ -1635,7 +1617,7 @@
       if (!this.engine || !this.renderer) return;
       const e = this.engine;
 
-      // Top bars
+      // Top team health & VP bars
       const sumTeam = (t) => {
         const list = e.units.filter((u) => u.team === t);
         const max = list.reduce((s, u) => s + u.maxHp, 0) || 1;
@@ -1655,17 +1637,17 @@
         const badge = document.getElementById('hotseat-phase-badge');
         const btn = document.getElementById('btn-hotseat-commit');
         if (e.hotseat.phase === 'planning_p1') {
-          badge.textContent = `TURN ${e.hotseat.turnNumber} • PLAYER 1 PLANNING`;
+          badge.textContent = `TURN ${e.hotseat.turnNumber} • PLAYER 1`;
           btn.disabled = false;
-          btn.textContent = 'Lock P1 Orders ▶';
+          btn.textContent = 'Lock Turn ▶';
         } else if (e.hotseat.phase === 'planning_p2') {
-          badge.textContent = `TURN ${e.hotseat.turnNumber} • PLAYER 2 PLANNING`;
+          badge.textContent = `TURN ${e.hotseat.turnNumber} • PLAYER 2`;
           btn.disabled = false;
-          btn.textContent = 'Execute Simultaneous Turn ▶';
+          btn.textContent = 'Execute Duel ▶';
         } else {
-          badge.textContent = `EXECUTING (${Math.ceil(e.hotseat.execTimer)}s)`;
+          badge.textContent = `CLASHING (${Math.ceil(e.hotseat.execTimer)}s)`;
           btn.disabled = true;
-          btn.textContent = 'Clashing...';
+          btn.textContent = 'Fighting...';
         }
       }
 
@@ -1675,118 +1657,72 @@
         .map((l) => `<li><span style="color:var(--gold)">[${l.time}]</span> ${l.text}</li>`)
         .join('');
 
-      // Bottom Roster Strip for active viewing team (only rebuild DOM structure when roster/team changes; update bars in-place so clicks never drop!)
       const activeTeam = this._getActiveCommandTeam();
-      const myUnits = e.units.filter((u) => u.team === activeTeam);
-      const stripKey = `${activeTeam}|${myUnits.map((u) => u.id).join(',')}`;
-      const stripEl = document.getElementById('battle-unit-strip');
-      if (stripKey !== this.lastStripKey) {
-        this.lastStripKey = stripKey;
-        stripEl.innerHTML = myUnits.map((u) => `
-          <div class="unit-card-mini" data-uid="${u.id}">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:78px;">${u.name}</strong>
-              <span style="color:var(--gold)">${u.marshalId ? '★' : ''}</span>
-            </div>
-            <div class="muted-sub unit-meta" style="font-size:10px;"></div>
-            <div>
-              <div class="progress-mini" style="margin-bottom:3px;"><div class="unit-hp-bar" style="width:100%;background:#4a90ff;"></div></div>
-              <div class="progress-mini"><div class="unit-morale-bar" style="width:100%;background:#f0c64b;"></div></div>
-            </div>
-          </div>
-        `).join('');
 
-        stripEl.onclick = (ev) => {
-          const card = ev.target.closest('.unit-card-mini');
-          if (!card || !this.engine || !this.renderer) return;
-          const id = card.dataset.uid;
-          const u = this.engine.units.find((x) => x.id === id);
-          if (!u || u.state === 'destroyed') return;
-          this.renderer.selectedIds = [id];
-          this.renderer.camera.x = u.x;
-          this.renderer.camera.y = u.y;
-          this._renderBattleHUD();
-          this._renderSelectionPanel();
-        };
-      }
-
-      myUnits.forEach((u) => {
-        const card = stripEl.querySelector(`.unit-card-mini[data-uid="${u.id}"]`);
-        if (!card) return;
-        card.classList.toggle('selected', this.renderer.selectedIds.includes(u.id));
-        card.classList.toggle('routing', u.state === 'routing');
-        card.classList.toggle('destroyed', u.state === 'destroyed');
-        const meta = card.querySelector('.unit-meta');
-        if (meta) meta.textContent = `${u.manpower} men • ${NG.FORMATIONS[u.formation]?.short || u.formation}`;
-        const hpBar = card.querySelector('.unit-hp-bar');
-        if (hpBar) hpBar.style.width = `${Math.round((u.hp / u.maxHp) * 100)}%`;
-        const morBar = card.querySelector('.unit-morale-bar');
-        if (morBar) morBar.style.width = `${Math.round(u.morale)}%`;
-      });
-
-      // Marshal Powers Bar (rebuild only when active marshals change; update cooldown text in-place)
-      const activeMarshals = [];
-      myUnits.forEach((u) => {
-        if (u.marshalId && NG.MARSHALS[u.marshalId] && !activeMarshals.some((x) => x.id === u.marshalId)) {
-          activeMarshals.push(NG.MARSHALS[u.marshalId]);
+      // 1-on-1 Rival / Napoleon Boss Health Bar
+      const bossBar = document.getElementById('boss-duel-bar');
+      const boss = e.units.find((u) => u.team !== activeTeam && u.isHero);
+      if (bossBar) {
+        if (boss) {
+          bossBar.classList.remove('hidden');
+          const hp = Math.max(0, Math.round(boss.hp));
+          const maxHp = Math.max(1, Math.round(boss.maxHp));
+          const pct = Math.max(0, Math.min(100, (hp / maxHp) * 100));
+          const nmEl = document.getElementById('boss-name-label');
+          const hpEl = document.getElementById('boss-hp-label');
+          const fillEl = document.getElementById('boss-hp-fill');
+          if (nmEl) nmEl.textContent = `${boss.name.toUpperCase()}${boss.parrying ? ' • 🛡️ GUARDING' : ''}`;
+          if (hpEl) hpEl.textContent = boss.state === 'destroyed' ? 'DEFEATED!' : `${hp} / ${maxHp} HP`;
+          if (fillEl) fillEl.style.width = `${pct}%`;
+        } else {
+          bossBar.classList.add('hidden');
         }
-      });
-      if (!activeMarshals.length) activeMarshals.push(NG.MARSHALS.napoleon);
-
-      const powerKey = `${activeTeam}|${activeMarshals.map((m) => m.id).join(',')}`;
-      const powersGrid = document.getElementById('battle-powers-grid');
-      if (powerKey !== this.lastPowerKey) {
-        this.lastPowerKey = powerKey;
-        powersGrid.innerHTML = activeMarshals.map((m) => `
-          <button class="btn btn-outline btn-sm btn-marshal-power" data-mid="${m.id}" title="${m.abilityDesc}">${m.abilityName}</button>
-        `).join('');
-
-        powersGrid.onclick = (ev) => {
-          const btn = ev.target.closest('.btn-marshal-power');
-          if (!btn || btn.disabled) return;
-          this._dispatchBattleCommand(this._getActiveCommandTeam(), { type: 'ability', marshalId: btn.dataset.mid });
-          this._renderBattleHUD();
-        };
       }
-      activeMarshals.forEach((m) => {
-        const btn = powersGrid.querySelector(`.btn-marshal-power[data-mid="${m.id}"]`);
-        if (!btn) return;
-        const cd = Math.ceil(e.abilityCooldowns[activeTeam][m.id] || 0);
-        btn.disabled = cd > 0;
-        btn.textContent = cd > 0 ? `${m.abilityName} (${cd}s)` : m.abilityName;
-      });
 
-      // Napoleon / Commander Hero Action Bar
+      // Hero Action & 6-Weapon Unlocked Arsenal HUD
       const hero = e.getHero ? e.getHero(activeTeam) : null;
       const heroHud = document.getElementById('hero-action-hud');
       if (heroHud && hero) {
         const sk = e.heroSkills[activeTeam] || {};
         const hHp = Math.round((hero.hp / hero.maxHp) * 100);
         const hStam = Math.round(hero.stamina);
-        const skillKey = `${activeTeam}|${hero.heroWoundedTimer > 0 ? 1 : 0}`;
+        const hasAllies = e.units.some((u) => u.team === activeTeam && !u.isHero && u.state !== 'destroyed');
+        const skillKey = `${activeTeam}|${hero.heroWoundedTimer > 0 ? 1 : 0}|${hasAllies ? 1 : 0}`;
+        const weaponsList = NG.WEAPONS || [];
+
         if (this.lastHeroSkillKey !== skillKey) {
           this.lastHeroSkillKey = skillKey;
           heroHud.innerHTML = `
             <div class="hero-hud-top">
               <strong style="font-family:var(--font-display);font-size:12px;color:var(--gold-bright);white-space:nowrap;">${hero.name}</strong>
+              <span id="hero-mount-badge" class="muted-sub" style="font-size:11px;white-space:nowrap;"></span>
+              <span id="hero-stance-badge"></span>
               <div class="hero-hud-bars">
-                <div class="hero-bar-wrap">HP <div class="progress-mini"><div id="hero-hp-fill" style="width:${hHp}%;background:#59d47e;"></div></div></div>
+                <div class="hero-bar-wrap">HP <strong id="hero-hp-num"></strong><div class="progress-mini"><div id="hero-hp-fill" style="width:${hHp}%;background:#59d47e;"></div></div></div>
                 <div class="hero-bar-wrap">STM <div class="progress-mini"><div id="hero-stam-fill" style="width:${hStam}%;background:#60a5fa;"></div></div></div>
               </div>
             </div>
+            <div class="weapon-dock-row">
+              ${weaponsList.map((w, idx) => `
+                <button class="weapon-slot-btn" data-wid="${w.id}" title="${w.desc}">[${idx + 1}] ${w.name}</button>
+              `).join('')}
+            </div>
             <div class="hero-skills-row">
-              <button class="hero-skill-btn" data-act="wep_saber">[1] Sword Mode</button>
-              <button class="hero-skill-btn" data-act="wep_pistol">[2] Gun Mode</button>
-              <button class="hero-skill-btn" data-act="slash">Swing Saber</button>
-              <button class="hero-skill-btn" data-act="pistol">[G] Shoot Gun</button>
+              <button class="hero-skill-btn" data-act="attack">⚔ Attack [L-Click]</button>
+              <button class="hero-skill-btn" data-act="mount">🐎 [T] Dismount</button>
               <button class="hero-skill-btn" data-act="jump">[Space] Leap</button>
-              <button class="hero-skill-btn" data-act="barrage">[Q] Aim Battery</button>
-              <button class="hero-skill-btn" data-act="charge">[E] Charge!</button>
-              <button class="hero-skill-btn" data-act="rally">[R] Rally</button>
-              <button class="hero-skill-btn" data-act="square">[F] Square</button>
+              <button class="hero-skill-btn" data-act="charge">[E] Call My Army</button>
+              <button class="hero-skill-btn" data-act="rally">[R] Heal</button>
+              <button class="hero-skill-btn" data-act="barrage">[Q] Artillery</button>
             </div>
           `;
+
           heroHud.onclick = (ev) => {
+            const wBtn = ev.target.closest('.weapon-slot-btn');
+            if (wBtn) {
+              this._selectHeroWeapon(wBtn.dataset.wid);
+              return;
+            }
             const btn = ev.target.closest('.hero-skill-btn');
             if (!btn || btn.disabled) return;
             const t = this._getActiveCommandTeam();
@@ -1795,137 +1731,74 @@
             let nearE = null;
             let bestD = Infinity;
             if (h) {
-              enemies.forEach((e) => {
-                const d = Math.hypot(e.x - h.x, e.y - h.y);
-                if (d < bestD) { bestD = d; nearE = e; }
+              enemies.forEach((en) => {
+                const d = Math.hypot(en.x - h.x, en.y - h.y);
+                if (d < bestD) { bestD = d; nearE = en; }
               });
             }
             const aimX = nearE ? nearE.x : (h ? h.x + Math.cos(h.facing) * 240 : this.lastMouseWorld.x);
             const aimY = nearE ? nearE.y : (h ? h.y + Math.sin(h.facing) * 240 : this.lastMouseWorld.y);
             const act = btn.dataset.act;
-            if (act === 'wep_saber') {
-              this.heroWeapon = 'saber';
-              if (h) h.weaponMode = 'saber';
-              this._updateCrosshairVisibility();
-              this._renderBattleHUD();
-            } else if (act === 'wep_pistol') {
-              this.heroWeapon = 'pistol';
-              if (h) h.weaponMode = 'pistol';
-              this._updateCrosshairVisibility();
-              this._renderBattleHUD();
+            if (act === 'attack') {
+              const ang = (nearE && h) ? Math.atan2(nearE.y - h.y, nearE.x - h.x) : (h ? h.facing : 0);
+              this._dispatchBattleCommand(t, { type: 'hero_attack', x: aimX, y: aimY, angle: ang });
+            } else if (act === 'mount') {
+              this._dispatchBattleCommand(t, { type: 'hero_mount' });
             } else if (act === 'jump') {
               this._dispatchBattleCommand(t, { type: 'hero_jump' });
-            } else if (act === 'slash') {
-              this._dispatchBattleCommand(t, { type: 'hero_slash', angle: nearE && h && bestD < 140 ? Math.atan2(nearE.y - h.y, nearE.x - h.x) : (h ? h.facing : 0) });
-            } else if (act === 'pistol') {
-              this._dispatchBattleCommand(t, { type: 'hero_pistol', x: aimX, y: aimY });
             } else if (act === 'barrage') {
               this._dispatchBattleCommand(t, { type: 'hero_barrage', x: aimX, y: aimY });
             } else if (act === 'charge') {
               this._dispatchBattleCommand(t, { type: 'hero_charge' });
             } else if (act === 'rally') {
               this._dispatchBattleCommand(t, { type: 'hero_rally' });
-            } else if (act === 'square') {
-              this._dispatchBattleCommand(t, { type: 'hero_square' });
             }
+            this._renderBattleHUD();
           };
         }
+
         const hpFill = document.getElementById('hero-hp-fill');
+        const hpNum = document.getElementById('hero-hp-num');
         const stamFill = document.getElementById('hero-stam-fill');
+        const mountBadge = document.getElementById('hero-mount-badge');
+        const stanceBadge = document.getElementById('hero-stance-badge');
         if (hpFill) hpFill.style.width = `${hHp}%`;
+        if (hpNum) hpNum.textContent = `${Math.max(0, Math.round(hero.hp))}/${Math.round(hero.maxHp)}`;
         if (stamFill) stamFill.style.width = `${hStam}%`;
-        const btnSaberMode = heroHud.querySelector('.hero-skill-btn[data-act="wep_saber"]');
-        const btnPistolMode = heroHud.querySelector('.hero-skill-btn[data-act="wep_pistol"]');
-        if (btnSaberMode) btnSaberMode.classList.toggle('active-weapon', this.heroWeapon === 'saber');
-        if (btnPistolMode) btnPistolMode.classList.toggle('active-weapon', this.heroWeapon === 'pistol');
+        if (mountBadge) mountBadge.textContent = hero.mounted !== false ? 'Mounted' : 'On Foot';
+        if (stanceBadge) {
+          if (hero.counterBonusTimer > 0) {
+            stanceBadge.innerHTML = '<span class="status-badge-riposte">⚡ 2.4x RIPOSTE READY</span>';
+          } else if (hero.parrying) {
+            stanceBadge.innerHTML = '<span class="status-badge-parry">🛡 PARRYING</span>';
+          } else {
+            stanceBadge.innerHTML = '';
+          }
+        }
+
+        const activeWepId = hero.weaponId || this.heroWeapon || 'saber';
+        this.heroWeapon = activeWepId;
+        heroHud.querySelectorAll('.weapon-slot-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.wid === activeWepId);
+        });
+
+        const wDef = weaponsList.find((x) => x.id === activeWepId) || { kind: 'melee', name: 'Saber' };
+        const atkCd = wDef.kind === 'melee' ? sk.slash : sk.pistol;
         const mapBtns = {
-          slash: ['Swing Saber', sk.slash],
-          pistol: ['[G] Shoot Gun', sk.pistol],
-          barrage: ['[Q] Aim Battery', sk.barrage],
-          charge: ['[E] Charge!', sk.charge],
-          rally: ['[R] Rally', sk.rally],
-          square: ['[F] Square', 0]
+          attack: [wDef.kind === 'melee' ? `⚔ Strike (${wDef.name.split(' ')[0]})` : `🎯 Fire (${wDef.name.split(' ')[0]})`, atkCd, false],
+          mount: [hero.mounted !== false ? '🐎 [T] Dismount' : '🐎 [T] Mount Horse', 0, false],
+          jump: ['[Space] Leap', 0, false],
+          charge: ['[E] Call My Army', sk.charge, !hasAllies],
+          rally: ['[R] Heal', sk.rally, false],
+          barrage: ['[Q] Artillery', sk.barrage, !!e.isPureDuel]
         };
-        Object.entries(mapBtns).forEach(([k, [lbl, cd]]) => {
+        Object.entries(mapBtns).forEach(([k, [lbl, cd, forceDisabled]]) => {
           const b = heroHud.querySelector(`.hero-skill-btn[data-act="${k}"]`);
           if (!b) return;
           const rem = Math.ceil(cd || 0);
-          b.disabled = hero.heroWoundedTimer > 0 || rem > 0;
+          b.disabled = hero.heroWoundedTimer > 0 || rem > 0 || !!forceDisabled;
           b.textContent = rem > 0 ? `${lbl} (${rem}s)` : lbl;
         });
-      }
-    },
-
-    _renderSelectionPanel() {
-      const panel = document.getElementById('battle-selection-panel');
-      if (!this.engine || !this.renderer || !this.renderer.selectedIds.length) {
-        panel.innerHTML = '<div class="empty-selection">Select a regiment on the battlefield or bottom strip to issue formations and orders.</div>';
-        return;
-      }
-
-      const activeTeam = this._getActiveCommandTeam();
-      const sel = this.engine.units.filter((u) => this.renderer.selectedIds.includes(u.id) && u.state !== 'destroyed');
-      if (!sel.length) {
-        panel.innerHTML = '<div class="empty-selection">Selected regiment destroyed.</div>';
-        return;
-      }
-
-      const primary = sel[0];
-      const title = sel.length > 1 ? `${sel.length} Regiments Selected (${primary.name}...)` : primary.name;
-      const tags = [];
-      if (primary.elevation > 0) tags.push('High Ground');
-      if (primary.inCover) tags.push('In Cover');
-      if (primary.auraBuffed) tags.push('Marshal Aura');
-
-      panel.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <div>
-            <strong style="font-family:var(--font-display);font-size:13px;color:var(--gold-bright);">${title}</strong>
-            <span class="muted-sub" style="margin-left:8px;">${tags.join(' • ') || 'Open Field'}</span>
-          </div>
-          <span class="muted-sub">Men: ${primary.manpower}/${primary.maxManpower} • Morale: ${Math.round(primary.morale)} • Ammo: ${primary.ammo} • Kills: ${primary.kills}</span>
-        </div>
-
-        <div class="formation-bar">
-          ${primary.allowedFormations.map((fKey) => {
-            const f = NG.FORMATIONS[fKey];
-            return `<button class="btn btn-outline btn-sm form-btn ${primary.formation === fKey ? 'active' : ''}" data-form="${fKey}" title="${f.desc}">[${f.key}] ${f.short}</button>`;
-          }).join('')}
-          ${primary.category === 'artillery' ? `
-            <button class="btn btn-ghost btn-sm btn-ammo-mode ${primary.ammoMode === 'auto' ? 'active' : ''}" data-ammo="auto">Auto Shot</button>
-            <button class="btn btn-ghost btn-sm btn-ammo-mode ${primary.ammoMode === 'roundshot' ? 'active' : ''}" data-ammo="roundshot">Roundshot</button>
-            <button class="btn btn-ghost btn-sm btn-ammo-mode ${primary.ammoMode === 'canister' ? 'active' : ''}" data-ammo="canister">Canister</button>
-          ` : ''}
-          <button class="btn btn-ghost btn-sm" id="btn-sel-halt">[H] Halt</button>
-        </div>
-      `;
-
-      panel.querySelectorAll('.form-btn').forEach((b) => {
-        b.onclick = () => {
-          this._dispatchBattleCommand(activeTeam, {
-            type: 'formation',
-            unitIds: this.renderer.selectedIds.slice(),
-            formation: b.dataset.form
-          });
-          NG.sound.playFormationChange();
-          this._renderSelectionPanel();
-        };
-      });
-      panel.querySelectorAll('.btn-ammo-mode').forEach((b) => {
-        b.onclick = () => {
-          this._dispatchBattleCommand(activeTeam, {
-            type: 'ammoMode',
-            unitIds: this.renderer.selectedIds.slice(),
-            ammoMode: b.dataset.ammo
-          });
-          this._renderSelectionPanel();
-        };
-      });
-      const haltBtn = document.getElementById('btn-sel-halt');
-      if (haltBtn) {
-        haltBtn.onclick = () => {
-          this._dispatchBattleCommand(activeTeam, { type: 'halt', unitIds: this.renderer.selectedIds.slice() });
-        };
       }
     },
 
@@ -1933,6 +1806,7 @@
       this.stopBattleLoop();
       const modal = document.getElementById('modal-outcome');
       const isCampaign = this.engine.mode === 'campaign';
+      const isQuickDuel = !!this.lastConfig?.quickDuel;
       const viewTeam = this.renderer ? this.renderer.viewTeam : 0;
       const isWinner = summary.winnerTeam === viewTeam;
 
@@ -1943,27 +1817,41 @@
         NG.campaign.resolveBattleOutcome(summary);
       }
 
-      document.getElementById('outcome-badge').textContent = isWinner ? 'GLORIOUS VICTORY' : 'ARMY RETREATS';
+      document.getElementById('outcome-badge').textContent = isWinner ? 'DUEL VICTORY' : 'DEFEATED IN COMBAT';
       document.getElementById('outcome-title').textContent = this.engine.map.name;
       document.getElementById('outcome-narrative').textContent = narrative;
       document.getElementById('outcome-stats').innerHTML = `
         <div class="outcome-stat"><span>Result</span><strong>${isWinner ? 'Victory' : 'Defeat'}</strong></div>
-        <div class="outcome-stat"><span>Army Kills</span><strong>${summary.playerKills}</strong></div>
-        <div class="outcome-stat"><span>Napoleon Kills</span><strong>${summary.heroKills || 0}</strong></div>
+        <div class="outcome-stat"><span>Enemy Forces Fallen</span><strong>${summary.playerKills}</strong></div>
+        <div class="outcome-stat"><span>Your Hero Kills</span><strong>${summary.heroKills || 0}</strong></div>
         <div class="outcome-stat"><span>Duration</span><strong>${summary.duration}s</strong></div>
       `;
 
       const act = document.getElementById('outcome-actions');
       if (isCampaign) {
-        act.innerHTML = `<button id="btn-outcome-continue" class="btn btn-gold btn-lg">Continue Napoleon's Life Story ▶</button>`;
+        const isMC = NG.campaign.state?.storyMode === 'montecristo';
+        act.innerHTML = `<button id="btn-outcome-continue" class="btn btn-gold btn-lg">${isMC ? 'Continue Monte Cristo’s Story ▶' : 'Continue Napoleon’s Story ▶'}</button>`;
         document.getElementById('btn-outcome-continue').onclick = () => {
           modal.classList.add('hidden');
           this.renderCampaignHub();
           this.showScreen('campaign');
         };
+      } else if (isQuickDuel) {
+        act.innerHTML = `
+          <button id="btn-outcome-rematch" class="btn btn-gold">⚔ Rematch Napoleon 1-on-1</button>
+          <button id="btn-outcome-title" class="btn btn-outline">Main Hall</button>
+        `;
+        document.getElementById('btn-outcome-rematch').onclick = () => {
+          modal.classList.add('hidden');
+          this.launchDuelVsNapoleon();
+        };
+        document.getElementById('btn-outcome-title').onclick = () => {
+          modal.classList.add('hidden');
+          this.showScreen('title');
+        };
       } else {
         act.innerHTML = `
-          <button id="btn-outcome-lobby" class="btn btn-gold">Return to War Room</button>
+          <button id="btn-outcome-lobby" class="btn btn-gold">Return to Duel Lobby</button>
           <button id="btn-outcome-title" class="btn btn-outline">Main Hall</button>
         `;
         document.getElementById('btn-outcome-lobby').onclick = () => {
